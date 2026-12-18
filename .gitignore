@@ -1,0 +1,34 @@
+# OS / editors
+.DS_Store
+Thumbs.db
+.vscode/*
+!.vscode/extensions.json
+.idea/
+*.iml
+
+# Secrets (Wi-Fi, broker, API keys)
+.env
+firmware/include/secrets.h
+
+# PlatformIO
+firmware/.pio/
+
+# Java / Maven / Gradle
+backend/target/
+backend/build/
+backend/.gradle/
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/
+.ipynb_checkpoints/
+sim/out/
+
+# Node
+node_modules/
+dashboard/dist/
+
+# Docker volumes
+infra/data/

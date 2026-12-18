@@ -1,0 +1,88 @@
+# Design decisions (MVP)
+
+Fixed up front so implementation doesn't stall on choices. Change them here first if they change.
+
+## Stack
+
+- **Device:** ESP32 DevKit V1 (ESP32-WROOM-32) + HX711 + 50 kg straight-bar load cell; optional DS18B20.
+- **Broker:** Mosquitto 2 (Docker, local).
+- **Database:** PostgreSQL 16 (Docker, local).
+- **Backend:** Spring Boot 3, Java 21, Spring Integration MQTT, Flyway.
+- **Forecasting:** implemented in Java inside the backend. Python is used only for simulation, analysis and evaluation.
+- **Dashboard:** React + TypeScript (Vite).
+- **Deployment:** everything on the laptop for the MVP. No cloud.
+
+## Device
+
+| Item | Value |
+|---|---|
+| Device IDs | `rig-01` (real rig), `sim-01`, `sim-02`, ... (simulated) |
+| HX711 pins | DT → GPIO16, SCK → GPIO4, VCC → 3.3V |
+| DS18B20 | data → GPIO27, 4.7 kΩ pull-up to 3.3V |
+| Sampling | HX711 at 10 Hz |
+| Publish interval | 5 s (demo), 60 s (normal) |
+| Calibration storage | ESP32 NVS via `Preferences` (offset, scale) |
+| Time | NTP, epoch seconds UTC (Ghana is UTC+0, no DST) |
+| Wi-Fi | `WiFiMulti` with home Wi-Fi and phone hotspot (2.4 GHz only) |
+
+### Firmware libraries
+
+- `bogde/HX711`
+- `256dpi/MQTT` (arduino-mqtt): supports QoS 1 publish, unlike PubSubClient
+- `bblanchon/ArduinoJson@^7`
+- `paulstoffregen/OneWire`, `milesburton/DallasTemperature`
+
+### Filtering
+
+1. Median of the last 11 samples.
+2. EMA on the median, α = 0.1.
+3. `stable` = std dev of the last 20 medians < 20 g.
+4. `event` flag when the reading changes by more than 0.5 kg within 3 s (lean, knock, swap), not counted as consumption.
+
+### Buffering
+
+RAM ring buffer of 500 messages; a message is dropped from the buffer only after a successful publish.
+
+## MQTT
+
+| Topic | Direction | QoS | Notes |
+|---|---|---|---|
+| `lpg/{deviceId}/telemetry` | device → backend | 1 | readings |
+| `lpg/{deviceId}/status` | device → backend | 1 | retained; LWT `offline`, `online` on connect |
+| `lpg/{deviceId}/cmd` | backend → device | 1 | `tare`, `cal:<kg>` |
+
+Telemetry payload:
+
+```json
+{"deviceId":"rig-01","ts":1767225600,"seq":123,"raw":845123,"grossKg":21.432,"filteredKg":21.418,"stable":true,"tempC":28.4,"sim":false}
+```
+
+The backend uses `ts` from the payload, never the time the message arrives (the simulator backfills historical timestamps).
+
+## Backend data model
+
+- `device`
+- `cylinder` (id, device_id, label, capacity_kg, tare_kg, installed_at, active)
+- `reading` (device_id, ts, seq, raw, gross_kg, filtered_kg, stable, temp_c, is_sim), UNIQUE(device_id, seq, ts)
+- `forecast` (cylinder_id, created_at, as_of, remaining_kg, rate_kg_per_day, runout_p10, runout_p50, runout_p90, low_confidence, method)
+
+## Remaining gas
+
+`remainingKg = filteredKg − cylinder.tareKg`, clamped to [0, capacityKg]. Only `stable` readings are used. The tare weight is the TW stamped on the cylinder collar. Run-out = remaining ≤ 0.2 kg.
+
+## Forecast
+
+1. Daily consumption series (sum of drops per UTC day; rises and `event` readings ignored).
+2. Simple exponential smoothing, α = 0.3 → expected daily rate.
+3. Bootstrap 1,000 future paths by resampling residuals (no negative days); run-out day = first day cumulative use ≥ remaining.
+4. Report P10/P50/P90 run-out timestamps.
+5. Fewer than 3 days of data → mean rate, wide interval, `lowConfidence: true`.
+
+API: `GET /api/cylinders/{id}/forecast?asOf=<ISO-8601>` uses only data up to `asOf`.
+
+## Evaluation (MVP)
+
+- Calibration: max abs error ≤ 50 g on ≥ 5 reference masses.
+- Noise: filtered std dev ≤ 20 g over 10 min at rest.
+- Forecast: MAE of P50 (hours) and P10–P90 coverage (target ≈ 80%) on simulated cylinders.
+- Baseline (if time): fixed 20% threshold, warning hours vs. a 48 h delivery lead time.
