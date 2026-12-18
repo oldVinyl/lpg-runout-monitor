@@ -1,0 +1,5 @@
+numpy
+pandas
+matplotlib
+paho-mqtt>=2
+requests
