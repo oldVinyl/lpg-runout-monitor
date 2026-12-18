@@ -12,6 +12,16 @@ Fixed up front so implementation doesn't stall on choices. Change them here firs
 - **Dashboard:** React + TypeScript (Vite).
 - **Deployment:** everything on the laptop for the MVP. No cloud.
 
+### Dev machine (Windows 11 on ARM64)
+
+| Tool | Version | Note |
+|---|---|---|
+| JDK | Liberica 25 | Backend targets Java 21 (`release 21`), builds fine on 25 |
+| Python | 3.13 | |
+| Node | 22 LTS | |
+| PlatformIO | Core 6.2, `espressif32 @ ^6.9.0` | needs `PLATFORMIO_SYSTEM_TYPE=windows_amd64` |
+| Docker Desktop | 4.91 | WSL2 backend |
+
 ## Device
 
 | Item | Value |
