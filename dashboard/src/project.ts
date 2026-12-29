@@ -30,6 +30,7 @@ export const FEATURES: Feature[] = [
   { name: 'Run-out forecast', what: 'A date with an honest range, learned from each kitchen.', mvp: true, sim: true, rig: 'todo' },
   { name: 'Swaps and disturbances', what: 'Tell a new cylinder from someone leaning on the old one.', mvp: false, sim: true, rig: 'todo' },
   { name: 'Lead-time-aware ordering', what: 'Order when gas could run out before a delivery could arrive.', mvp: false, sim: true, rig: 'todo' },
+  { name: 'Automatic refills', what: 'Order without being asked. Needs a backup collector, and can be moved or cancelled.', mvp: false, sim: true, rig: 'todo' },
   { name: 'Depot view', what: 'Who runs out next, and which deliveries fit in one trip.', mvp: false, sim: true, rig: 'todo' },
   { name: 'SMS alerts', what: 'The message a customer would get. Previewed here, not sent.', mvp: false, sim: false, rig: 'todo' },
   { name: 'SMS or USSD fallback, low power', what: 'For homes without steady Wi-Fi or electricity.', mvp: false, sim: false, rig: 'todo' },

@@ -6,20 +6,13 @@ import type { CalPoint } from '../engine/calibration'
 import { DEFAULT_EVAL, type EvalOptions, type EvalResult } from '../engine/evaluate'
 import { DEFAULT_POLICY, type Policy } from '../engine/forecast'
 import { DAY_S, STEP_S, swapCylinder, type Customer, type SimRun, type Track } from '../engine/usage'
-import { FLEET, runFleet } from './fleet'
+import { BACKUPS, FLEET, runFleet } from './fleet'
+import { canChange, hasBackup, NO_PLAN, ordersItself, type Order, type Plan } from './orders'
 import { DeviceLog, pack, parseTelemetry, parseTopic, unpack } from './telemetry'
 import { needsOrder, viewAt, type CylinderView } from './view'
 
 export type Source = 'sim' | 'live' | 'replay'
 export type Connection = 'off' | 'connecting' | 'connected' | 'lost'
-
-export interface Order {
-  customerId: string
-  placedAt: number
-  arrivesAt: number
-  automatic: boolean
-  delivered: boolean
-}
 
 export interface NoiseTest {
   at: string
@@ -45,7 +38,7 @@ interface State {
   speed: number // simulated seconds per real second
   runs: Record<string, SimRun>
   selected: string
-  autoOrder: boolean
+  plans: Record<string, Plan> // automatic refills, chosen by each customer
   orders: Order[]
   cut: { id: string; from: number } | null
   notice: string
@@ -89,6 +82,7 @@ const prefers = (q: string) => typeof matchMedia === 'function' && matchMedia(q)
 const startNow = Math.floor(Date.now() / 1000 / STEP_S) * STEP_S
 const defaultBroker = `ws://${location.hostname && location.protocol !== 'https:' ? location.hostname : 'localhost'}:9001`
 
+const startPlans = () => Object.fromEntries(FLEET.map((c) => [c.id, { ...NO_PLAN, ...BACKUPS[c.id] }]))
 const savedPolicy = load<Policy | null>('policy', null)
 
 let state: State = {
@@ -100,7 +94,7 @@ let state: State = {
   speed: 1800,
   runs: runFleet(startNow),
   selected: 'sim-02',
-  autoOrder: false,
+  plans: startPlans(),
   orders: [],
   cut: null,
   notice: '',
@@ -158,18 +152,40 @@ export function simView(id: string): CylinderView {
   return viewAt(customerById(id), state.runs[id], state.now, cut)
 }
 
-export const openOrder = (id: string) => state.orders.find((o) => o.customerId === id && !o.delivered)
+export const openOrder = (id: string) => state.orders.find((o) => o.customerId === id && o.status === 'open')
 
 export function placeOrder(id: string, automatic = false) {
   if (openOrder(id)) return
-  const order: Order = { customerId: id, placedAt: state.now, arrivesAt: state.now + state.policy.leadHours * 3600, automatic, delivered: false }
+  const order: Order = { customerId: id, placedAt: state.now, arrivesAt: state.now + state.policy.leadHours * 3600, automatic, status: 'open' }
   set({ orders: [...state.orders, order] })
 }
+
+const patchOpen = (id: string, patch: Partial<Order>) =>
+  set({ orders: state.orders.map((o) => (o.customerId === id && o.status === 'open' ? { ...o, ...patch } : o)) })
+
+export function moveOrder(id: string, arrivesAt: number) {
+  const o = openOrder(id)
+  if (o && canChange(o, state.now)) patchOpen(id, { arrivesAt, moved: true })
+}
+/** Cancelling an automatic order also pauses automatic refills, or the next check would simply order again. */
+export function cancelOrder(id: string) {
+  const o = openOrder(id)
+  if (!o || !canChange(o, state.now)) return
+  patchOpen(id, { status: 'cancelled' })
+  if (planFor(id).auto) setPlan(id, { paused: true })
+}
+
+export const planFor = (id: string) => state.plans[id] ?? NO_PLAN
+export const setPlan = (id: string, patch: Partial<Plan>) => set({ plans: { ...state.plans, [id]: { ...planFor(id), ...patch } } })
+/** Only reaches customers who have named a backup collector. */
+export const setAutoForAll = (auto: boolean) =>
+  set({ plans: Object.fromEntries(Object.entries(state.plans).map(([id, p]) => [id, hasBackup(p) ? { ...p, auto, paused: false } : p])) })
 
 const replaceRun = (id: string, run: SimRun) => set({ runs: { ...state.runs, [id]: run } })
 
 export function swapNow(id: string, at = state.now) {
   replaceRun(id, swapCylinder(state.runs[id], customerById(id), at))
+  if (planFor(id).paused) setPlan(id, { paused: false })
 }
 
 export function leanNow(id: string) {
@@ -207,7 +223,7 @@ export function toggleNetwork(id: string) {
 
 export function resetSim() {
   const now = Math.floor(Date.now() / 1000 / STEP_S) * STEP_S
-  set({ now, runs: runFleet(now), orders: [], cut: null, notice: '', autoOrder: false })
+  set({ now, runs: runFleet(now), orders: [], cut: null, notice: '', plans: startPlans() })
 }
 
 function advance(seconds: number) {
@@ -215,18 +231,17 @@ function advance(seconds: number) {
   const end = runs[0].t[runs[0].t.length - 1]
   const now = Math.min(end, state.now + seconds)
   set({ now, playing: state.playing && now < end })
-  const due = state.orders.filter((o) => !o.delivered && o.arrivesAt <= now)
+  const due = state.orders.filter((o) => o.status === 'open' && o.arrivesAt <= now)
   if (due.length) {
     due.forEach((o) => swapNow(o.customerId, o.arrivesAt))
-    set({ orders: state.orders.map((o) => (due.includes(o) ? { ...o, delivered: true } : o)) })
+    set({ orders: state.orders.map((o) => (due.includes(o) ? { ...o, status: 'delivered' as const } : o)) })
   }
-  if (state.autoOrder) {
-    for (const c of FLEET) {
-      const v = simView(c.id)
-      // One order at a time, and none until the scale has had a chance to see the last delivery.
-      const waiting = state.orders.some((o) => o.customerId === c.id && o.arrivesAt > (v.lastAt ?? 0) - 1200)
-      if (!waiting && needsOrder(v, state.policy)) placeOrder(c.id, true)
-    }
+  for (const c of FLEET) {
+    if (!ordersItself(planFor(c.id))) continue
+    const v = simView(c.id)
+    // One order at a time, and none until the scale has had a chance to see the last delivery.
+    const waiting = state.orders.some((o) => o.customerId === c.id && o.status !== 'cancelled' && o.arrivesAt > (v.lastAt ?? 0) - 1200)
+    if (!waiting && needsOrder(v, state.policy)) placeOrder(c.id, true)
   }
 }
 

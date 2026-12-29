@@ -24,6 +24,12 @@ export const FLEET: Customer[] = [
   make(12, 'Room 14', 'Legon', 'household', 6, 8.2),
 ]
 
+/** Invented backup collectors, with numbers that can't exist. Three customers haven't named one. */
+export const BACKUPS: Record<string, { backupName: string; backupPhone: string }> = Object.fromEntries(
+  ([[1, 'Kwesi'], [2, 'Auntie Mansa'], [3, 'Yaa'], [4, 'Mr Boateng'], [6, 'Fuseini'], [7, 'Naa'], [9, 'Selorm'], [10, 'Uncle Joe'], [11, 'Abena']] as const)
+    .map(([n, backupName]) => [`sim-${String(n).padStart(2, '0')}`, { backupName, backupPhone: `000 000 00${String(n).padStart(2, '0')}` }]),
+)
+
 export function runFleet(nowSec: number): Record<string, SimRun> {
   const today = Math.floor(nowSec / DAY_S) * DAY_S
   return Object.fromEntries(

@@ -1,13 +1,14 @@
 import { useEffect, useState } from 'react'
 import { trackToCsv, download, localDate } from '../data/csv'
 import { FLEET } from '../data/fleet'
-import { currentView, devices, leanNow, openOrder, persist, placeOrder, resetSim, sendCommand, set, specFor, swapNow, toggleNetwork, useStore } from '../data/store'
+import { currentView, devices, leanNow, persist, resetSim, sendCommand, set, specFor, swapNow, toggleNetwork, useStore } from '../data/store'
 import { STALE_DAYS, type CylinderView } from '../data/view'
 import { indexAt } from '../engine/estimate'
 import { DAY_S } from '../engine/usage'
 import { Figure, Table } from '../ui/Chart'
 import { Choice, ConfirmButton, CylinderRecord, RemainingChart, Slider, Status, verdict } from '../ui/bits'
 import { ago, date, dateTime, days, kg, pct, timeS } from '../ui/format'
+import { Refills } from '../ui/Refill'
 import { ScopeChart } from '../ui/Scope'
 
 const EVENT = { refill: 'New or refilled cylinder', removed: 'Cylinder taken off', drop: 'Sudden drop, not cooking', disturbance: 'Bumped or leaned on, ignored' }
@@ -103,7 +104,6 @@ function LiveHealth() {
 function Experiments({ v }: { v: CylinderView }) {
   const s = useStore((x) => x)
   const cut = s.cut?.id === v.customer.id
-  const order = openOrder(v.customer.id)
   return (
     <div className="fig">
       <h3>Try to break it</h3>
@@ -111,9 +111,8 @@ function Experiments({ v }: { v: CylinderView }) {
         <button onClick={() => { leanNow(v.customer.id); set({ playing: true }) }}>Lean on it</button>
         <button onClick={() => { swapNow(v.customer.id); set({ playing: true, notice: 'Cylinder swapped for a full one. It should be recognised within three readings.' }) }}>Swap the cylinder</button>
         <button disabled={!!s.cut && !cut} onClick={() => toggleNetwork(v.customer.id)}>{cut ? 'Restore the network' : 'Cut the network'}</button>
-        <button disabled={!!order} onClick={() => placeOrder(v.customer.id)}>{order ? 'Delivery on its way' : 'Order a refill'}</button>
       </div>
-      <p role="status">{order ? `Delivery arrives ${dateTime(order.arrivesAt)}. ` : ''}{cut ? `Offline since ${dateTime(s.cut!.from)}. ${Math.min(500, Math.floor((s.now - s.cut!.from) / 60))} of 500 readings buffered.` : s.notice}</p>
+      <p role="status">{cut ? `Offline since ${dateTime(s.cut!.from)}. ${Math.min(500, Math.floor((s.now - s.cut!.from) / 60))} of 500 readings buffered.` : s.notice}</p>
     </div>
   )
 }
@@ -176,7 +175,7 @@ function Body({ v, range, setRange, ext }: { v: CylinderView; range: number; set
         </div>
       </section>
       <section className="band">
-        {sim ? <Experiments v={v} /> : s.source === 'live' && <LiveHealth />}
+        {sim ? <div className="grid2"><Refills key={v.customer.id} v={v} /><Experiments v={v} /></div> : s.source === 'live' && <LiveHealth />}
         {!sim && <div className="fig"><h3>This cylinder</h3><CylinderForm id={ext} /></div>}
         <div className="row filters"><Choice label="Range" value={range} options={[[1, 'Day'], [7, 'Week'], [14, '2 weeks'], [0, 'All']]} onChange={setRange} />
           {track && <button className="quiet push" onClick={() => download(`${s.selected}_${localDate()}.csv`, trackToCsv(track, s.now))}>Download readings (CSV)</button>}</div>
