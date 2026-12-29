@@ -78,9 +78,9 @@ Code: `dashboard/src/engine/forecast.ts`, `dashboard/src/data/view.ts`
 | 30 | A silent scale | Normal cooking has carried on | Reasonable | None needed |
 | 31 | "Too early" | More than 4 days before the gas would finish | Choice. Affects only the scoring | Ask a depot what early costs them |
 | 32 | Deliveries always happen, any hour, any day, with stock | No closed days or shortages | **Known gap** | Ask two depots |
-| 33 | A delivery is always a full cylinder of the same size and empty weight | Simulation only | **Often false.** Under Ghana's cylinder recirculation model you get a different cylinder each time [4], so the TW changes | Enter the TW at each swap |
+| 33 | A delivery is always a full cylinder of the same size and empty weight | Simulation only | **Often false.** Under Ghana's cylinder recirculation model you get a different cylinder each time [4], so the TW changes | The dashboard asks for the TW again after each swap. Refilling your own cylinder keeps the same TW |
 
-Also assumed: the customer has agreed to automatic orders, can pay, and is home. One order at a time.
+Also assumed: the customer has agreed to automatic orders and can pay, and the backup collector answers the phone, can be trusted with the cylinder and has agreed to it. One order at a time. Orders can be moved or cancelled until 6 hours before delivery (a guess, ask a depot). Rescheduled deliveries come at 9:00 or 14:00 (also a guess).
 
 ## The rig and the network
 

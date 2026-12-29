@@ -106,6 +106,11 @@ Changed 29 Dec: the first rule was check 1 alone, at 10%. It let 19 of 180 simul
 - Empty cylinder: order. Too new to forecast: order at 20%. No cylinder on the scale: don't order.
 - Silent scale: keep counting down at normal use from the last reading.
 - One order at a time, and no new one until the scale has read the last delivery.
+- Automatic orders need a backup collector's name and phone number.
+- Orders can be moved or cancelled until 6 hours before delivery. Each later time shows the risk of running out first.
+- Cancelling an automatic order pauses automatic refills until the next refill. Otherwise the next check would order again.
+
+These are simulated in the dashboard. Real ones need the backend. Backup collectors are other people's personal data, so ask their permission, show the number only to the depot delivering, and delete it when it's no longer needed.
 
 API: `GET /api/cylinders/{id}/forecast?asOf=<ISO-8601>` uses only data up to `asOf`.
 
