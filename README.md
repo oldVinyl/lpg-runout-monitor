@@ -2,7 +2,7 @@
 
 Predictive LPG cylinder monitoring and lead-time-aware run-out forecasting for refill management in Ghana.
 
-A weighing base (load cell + HX711 + ESP32) sits under an LPG cylinder, outside the gas system. It sends filtered weight readings over MQTT to a backend, which estimates the remaining gas and forecasts when the cylinder will run out, with a confidence range.
+A weighing base (load cell + HX711 + ESP32) sits under an LPG cylinder, outside the gas system. It sends filtered weight readings over MQTT. From those, the system estimates the remaining gas and forecasts when the cylinder will run out, with a confidence range.
 
 ## Dashboard
 
@@ -52,15 +52,15 @@ Not required for the MVP: swap detection, lead-time ordering, depot view, SMS/US
 
 ## Repository layout
 
-| Folder | Contents |
-|---|---|
-| `firmware/` | ESP32 firmware (C++, Arduino framework, PlatformIO) |
-| `backend/` | Spring Boot (Java 21) service: MQTT ingest, PostgreSQL, remaining gas, forecast API |
-| `sim/` | Python usage simulator and forecast evaluation |
-| `analysis/` | Python scripts and plots (calibration, noise, forecast results) |
-| `dashboard/` | React + TypeScript web dashboard (Vite) |
-| `infra/` | Local stack: Mosquitto and PostgreSQL via Docker Compose |
-| `docs/` | Design decisions, roadmap, collected data and results |
+| Folder | Contents | Status |
+|---|---|---|
+| `dashboard/` | React + TypeScript dashboard, with the filter, forecast, simulator and evaluation in `src/engine/` | Working, on simulated data |
+| `firmware/` | ESP32 firmware (C++, Arduino framework, PlatformIO) | Wi-Fi and clock only |
+| `backend/` | Spring Boot (Java 21) service: MQTT ingest, PostgreSQL, forecast API | Not started |
+| `infra/` | Mosquitto and PostgreSQL via Docker Compose | Working |
+| `sim/` | Python simulator, to test the backend and cross-check the dashboard's results | Not started, optional |
+| `analysis/` | Python plots for the report | Waiting for rig data |
+| `docs/` | Design decisions, roadmap, collected data and results | `data/` is waiting for the rig |
 
 ## Quick start (local stack)
 
