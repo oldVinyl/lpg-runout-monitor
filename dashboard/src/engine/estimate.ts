@@ -3,7 +3,8 @@ import { clamp, median } from './stats'
 import { DAY_S, type Track } from './usage'
 
 export const JUMP_KG = 0.5 // no burner uses this much between readings, so it isn't cooking
-const PERSIST = 3 // readings a new level must hold before it is believed
+const PERSIST = 3 // readings a new level must hold before it is believed...
+const PERSIST_S = 30 // ...and for how long, so a lean isn't a swap when readings come every 5 s
 
 export type ChangeKind = 'refill' | 'removed' | 'drop' | 'disturbance'
 
@@ -49,7 +50,7 @@ export function analyse(track: Track, tareKg: number, capacityKg: number): Analy
         pending = []
       }
       pending.push({ i, level })
-      if (pending.length >= PERSIST) {
+      if (pending.length >= PERSIST && track.t[i] - track.t[pending[0].i] >= PERSIST_S) {
         // The new level held: the cylinder itself changed.
         const kg = median(pending.map((p) => p.level)) - current
         const kind = track.gross[i] < tareKg * 0.5 ? 'removed' : kg > 0 ? 'refill' : 'drop'
