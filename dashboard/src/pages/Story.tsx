@@ -3,10 +3,11 @@ import { simView, useStore } from '../data/store'
 import { DEFAULT_POLICY, orderInDays, shouldOrder, waitDays } from '../engine/forecast'
 import { FEATURES, PROJECT, STACK } from '../project'
 import { Figure, Table } from '../ui/Chart'
-import { CylinderRecord, redZone, RemainingChart, Slider, Status } from '../ui/bits'
+import { CylinderRecord, redZone, Slider, Status } from '../ui/bits'
 import { date, days, kg } from '../ui/format'
+import { Futures } from '../ui/Futures'
 import { Record } from '../ui/Record'
-import { Architecture, RigDrawing } from '../ui/Rig'
+import { Architecture, Cylinder, RigDrawing } from '../ui/Rig'
 import { Scope } from '../ui/Scope'
 import { DAY_S } from '../engine/usage'
 
@@ -43,12 +44,7 @@ export function GuessGame() {
   return (
     <div className="guess">
       <div className="lift" key={`${i}-${lift}`} data-lift={lift > 0} style={{ '--h': `${46 - truth * 0.32}px`, '--d': `${0.7 + truth * 0.008}s` } as React.CSSProperties}>
-        <svg viewBox="80 10 164 206" aria-hidden="true">
-          <clipPath id="cyl"><path d="M96 92q0-34 34-40h64q34 6 34 40v96q0 22-20 22h-92q-20 0-20-22z" /></clipPath>
-          <path className="c-body" d="M96 92q0-34 34-40h64q34 6 34 40v96q0 22-20 22h-92q-20 0-20-22z" />
-          {shown && <rect className="c-gas" clipPath="url(#cyl)" x="90" width="150" y={210 - truth * 1.58} height={truth * 1.58} />}
-          <path className="c-collar" d="M130 52V26q0-8 8-8h48q8 0 8 8v26h-12V34h-40v18z" /><rect className="c-valve" x="154" y="30" width="16" height="22" />
-        </svg>
+        <svg viewBox="6 0 148 230" aria-hidden="true"><Cylinder fill={shown ? truth / 100 : undefined} /></svg>
       </div>
       <div>
         <p className="muted">Cylinder {i + 1} of {rounds.length}</p>
@@ -111,7 +107,7 @@ export function HowItWorks() {
           <Figure title={`${c.name}, last ${Math.min(14, v.daily.length)} days`} head={['Day', 'Gas used']} rows={() => v.daily.slice(-14).map((d) => [date(d.day), kg(d.kg, 2)])}>
             <div className="cols" role="img" aria-label="Gas used per day">{v.daily.slice(-14).map((d) => <div key={d.day} title={`${date(d.day)}: ${kg(d.kg, 2)}`}><i style={{ height: `${(d.kg / max) * 100}%` }} /><span>{date(d.day)[0]}</span></div>)}</div>
           </Figure></>}
-        {step === 4 && <><div><h3>A range, not a promise</h3><p>The engine plays out 1,000 possible futures from this kitchen’s own habits. The middle one is the best guess, and the spread shows how sure it is.</p>{v.f && <p>Right now: <b>{days(v.f.p50)}</b>, likely between {days(v.f.p10)} and {days(v.f.p90)}.</p>}</div><RemainingChart v={v} policy={DEFAULT_POLICY} from={v.now - 14 * DAY_S} height={260} /></>}
+        {step === 4 && <><div><h3>Act out the future, a thousand times</h3><p>Nobody knows what this kitchen will cook next week. So the engine pretends. For each day ahead it takes a usual day, then adds the surprise from a real past day picked at random: a party, a quiet Tuesday. It keeps going until the gas is gone.</p><p>One pretend future means little. A thousand show which days are likely.</p></div><Futures v={v} /></>}
         {step === 5 && <><div><h3>Order while there’s still time</h3><p>Two questions decide it. Is there more than a 5% chance of running out before a delivery could arrive? And if this kitchen suddenly cooked twice as much, would the gas still last the wait? If either answer is bad, it orders.</p>
           {v.f && <p>With a two-day delivery: <b>{shouldOrder(v.f, DEFAULT_POLICY) ? 'order now' : `order by ${date(v.now + orderInDays(v.f, DEFAULT_POLICY) * DAY_S)}`}</b>. That’s {kg(redZone(v.f, DEFAULT_POLICY))} still in the cylinder.</p>}</div><CylinderRecord v={v} policy={DEFAULT_POLICY} /></>}
       </div>
