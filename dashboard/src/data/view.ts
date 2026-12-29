@@ -35,6 +35,16 @@ interface Cached {
 }
 const cache = new Map<string, Cached>()
 
+/**
+ * A full cylinder arrived after the empty weight was last checked. Swapped cylinders rarely weigh the same,
+ * so ask again. `tareIfFull` is what the stamp should roughly say if the new one came full.
+ */
+export function newCylinder(v: CylinderView, checkedAt = 0): { at: number; tareIfFull: number } | null {
+  const last = v.changes.filter((c) => c.kind === 'refill' && c.at > checkedAt).at(-1)
+  const i = last ? v.a.t.findIndex((t, k) => t >= last.at && !Number.isNaN(v.a.net[k])) : -1
+  return last && i >= 0 ? { at: last.at, tareIfFull: v.a.net[i] + v.customer.tareKg - v.customer.capacityKg } : null
+}
+
 export function viewAt(customer: Customer, track: Track, now: number, seenUntil = now): CylinderView {
   let c = cache.get(customer.id)
   if (!c || c.track !== track || c.tare !== customer.tareKg || c.cap !== customer.capacityKg) {

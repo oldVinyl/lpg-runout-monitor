@@ -26,6 +26,7 @@ export interface CylinderSpec {
   label: string
   capacityKg: number
   tareKg: number
+  checkedAt?: number // when the empty weight was last entered or confirmed
 }
 
 interface State {

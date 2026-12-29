@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { trackToCsv, download, localDate } from '../data/csv'
 import { FLEET } from '../data/fleet'
 import { currentView, devices, leanNow, persist, resetSim, sendCommand, set, specFor, swapNow, toggleNetwork, useStore } from '../data/store'
-import { STALE_DAYS, type CylinderView } from '../data/view'
+import { newCylinder, STALE_DAYS, type CylinderView } from '../data/view'
 import { indexAt } from '../engine/estimate'
 import { DAY_S } from '../engine/usage'
 import { Figure, Table } from '../ui/Chart'
@@ -50,7 +50,7 @@ function CylinderForm({ id }: { id: string }) {
   const spec = specFor(id)
   const put = (patch: Partial<typeof spec>) => persist('specs', { ...specs, [id]: { ...spec, ...patch } })
   const number = (key: 'capacityKg' | 'tareKg', label: string, max: number) => (
-    <label htmlFor={`f-${key}`}>{label}<input id={`f-${key}`} type="number" inputMode="decimal" min={0.1} max={max} step={0.1} defaultValue={spec[key]} key={id + key} onChange={(e) => { const n = Number(e.target.value); if (n > 0 && n <= max) put({ [key]: n }) }} /></label>
+    <label htmlFor={`f-${key}`}>{label}<input id={`f-${key}`} type="number" inputMode="decimal" min={0.1} max={max} step={0.1} defaultValue={spec[key]} key={id + key} onChange={(e) => { const n = Number(e.target.value); if (n > 0 && n <= max) put(key === 'tareKg' ? { tareKg: n, checkedAt: Math.floor(Date.now() / 1000) } : { [key]: n }) }} /></label>
   )
   return (
     <div className="form">
@@ -148,7 +148,8 @@ function Body({ v, range, setRange, ext }: { v: CylinderView; range: number; set
   const spare = scale - v.customer.tareKg - v.customer.capacityKg
   const { absent } = v
   const unsized = s.source !== 'sim' && !s.specs[ext]
-  const misfit = s.source === 'sim' ? '' : unsized ? 'Enter this cylinder’s size and empty weight below. Until then, the gas figure is a guess.' : spare > 0.3 ? `The scale reads ${kg(scale)}, more than this cylinder can weigh. Check the sizes under “This cylinder”.` : absent ? `The scale reads ${kg(scale)}, less than the empty cylinder. Is it on the scale?` : ''
+  const fresh = s.source === 'live' && !unsized && !absent ? newCylinder(v, s.specs[ext].checkedAt) : null
+  const misfit = s.source === 'sim' || fresh ? '' : unsized ? 'Enter this cylinder’s size and empty weight below. Until then, the gas figure is a guess.' : spare > 0.3 ? `The scale reads ${kg(scale)}, more than this cylinder can weigh. Check the sizes under “This cylinder”.` : absent ? `The scale reads ${kg(scale)}, less than the empty cylinder. Is it on the scale?` : ''
   const events = [...v.changes].reverse().slice(0, 40)
   const daily = v.daily.slice(-(range || 60))
   const max = Math.max(...daily.map((d) => d.kg), 0.1)
@@ -163,6 +164,9 @@ function Body({ v, range, setRange, ext }: { v: CylinderView; range: number; set
           <p className="lead">{f ? <>of gas left, most likely until <b>{date(v.now + f.p50 * DAY_S)}</b>. Between {date(v.now + f.p10 * DAY_S)} and {date(v.now + f.p90 * DAY_S)}.</> : v.remainingKg <= 0.2 ? (absent ? 'Nothing to forecast until a cylinder is on the scale.' : 'Nothing left to burn. The forecast starts again with the next cylinder.') : `${kg(v.remainingKg, 2)} left. A date needs a full day of cooking first.`}</p>
           {v.staleDays > STALE_DAYS && <p><Status tone="warn">No reading for {days(v.staleDays)}. This assumes normal cooking since then.</Status></p>}
           {misfit && <p><Status tone="warn">{misfit}</Status></p>}
+          {fresh && <div className="fresh"><p><Status tone="warn">New cylinder on {dateTime(fresh.at)}. Is its empty weight still {kg(v.customer.tareKg)}?</Status></p>
+            <p>Read the TW on its collar. If it came full, that should be about {kg(fresh.tareIfFull)}. If it’s different, change it under “This cylinder”.</p>
+            <button onClick={() => persist('specs', { ...s.specs, [ext]: { ...s.specs[ext], checkedAt: Math.floor(Date.now() / 1000) } })}>It’s the same</button></div>}
           {f?.lowConfidence && <p><Status tone="warn">Low confidence: {f.historyDays} of 3 days learned</Status></p>}
           {!absent && !unsized && <div className={`verdict ${say.tone}`}><Status tone={say.tone}>{say.title}</Status><p>{say.detail}</p></div>}
           <dl className="facts">

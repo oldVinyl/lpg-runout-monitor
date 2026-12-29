@@ -3,7 +3,7 @@ import { DAY_S, EMPTY_KG } from '../engine/usage'
 import { FLEET } from './fleet'
 import { slots, validPhone } from './orders'
 import { customerById } from './store'
-import { needsOrder, viewAt } from './view'
+import { needsOrder, newCylinder, viewAt } from './view'
 import { DEFAULT_POLICY } from '../engine/forecast'
 
 vi.hoisted(() => {
@@ -82,4 +82,14 @@ it('orders for an empty cylinder, a brand new low one and a silent scale, but no
   const silent = (days: number) => needsOrder(viewAt({ ...c, id: 'silent' }, steady, t[n - 1] + days * DAY_S, t[n - 1]), DEFAULT_POLICY)
   expect(silent(0)).toBe(false)
   expect(silent(20)).toBe(true)
+})
+
+it('asks for the empty weight again when a different cylinder arrives', () => {
+  const c = { ...customerById('sim-02'), id: 'swap', capacityKg: 6, tareKg: 8 }
+  // Nearly empty, then a full 6 kg cylinder whose steel weighs 8.7 kg.
+  const gross = [...Array(20).fill(8.5), ...Array(20).fill(14.7)]
+  const v = viewAt(c, { t: gross.map((_, i) => i * 60), gross, temp: gross.map(() => null) }, 2400)
+  expect(newCylinder(v)).toMatchObject({ at: 1200 })
+  expect(newCylinder(v)!.tareIfFull).toBeCloseTo(8.7)
+  expect(newCylinder(v, 1300)).toBeNull()
 })
