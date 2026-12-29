@@ -82,11 +82,19 @@ The backend uses `ts` from the payload, never the time the message arrives (the 
 
 ## Forecast
 
-1. Daily consumption series (sum of drops per UTC day; rises and `event` readings ignored).
-2. Simple exponential smoothing, α = 0.3 → expected daily rate.
-3. Bootstrap 1,000 future paths by resampling residuals (no negative days); run-out day = first day cumulative use ≥ remaining.
-4. Report P10/P50/P90 run-out timestamps.
-5. Fewer than 3 days of data → mean rate, wide interval, `lowConfidence: true`.
+1. Daily consumption series: the fall between the median level at the start and end of each UTC day, split at swaps. `event` readings are ignored.
+   Changed 29 Dec: this used to be the sum of every drop, but sensor noise falls as often as it rises, so 15 g of noise invented kilograms of use per day.
+2. Expected daily rate: a running average that forgets slowly (weight `max(0.1, 1/n)`).
+3. Surprises: each day's use minus what was expected the day before, centred on zero, plus three "typical kitchen" surprises (-50%, 0, +50% of the rate).
+4. Bootstrap 1,000 futures. Each draws its own rate (uncertain because it was learned from a few days), then a surprise per day, with no negative days. Run-out = first moment cumulative use reaches the usable gas.
+5. Report P10/P50/P90 run-out timestamps.
+6. Fewer than 3 days of data → mean rate, wide interval, `lowConfidence: true`.
+
+This is method **v2**. The original **v1** (exponential smoothing with α = 0.3, one shared rate) covered the true run-out only about half the time instead of 80%. The comparison is in [results-simulated.md](results-simulated.md).
+
+Reference implementation with tests: `dashboard/src/engine/` (`signal.ts` for the filter, `estimate.ts`, `forecast.ts`). The Java backend should reproduce it.
+
+**Ordering rule:** order when P(run-out before now + lead time + safety margin) > α. Defaults: 48 h, 12 h, 10%.
 
 API: `GET /api/cylinders/{id}/forecast?asOf=<ISO-8601>` uses only data up to `asOf`.
 

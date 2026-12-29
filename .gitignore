@@ -32,3 +32,5 @@ dashboard/dist/
 
 # Docker volumes
 infra/data/
+.env.local
+*.tsbuildinfo
