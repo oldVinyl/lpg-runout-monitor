@@ -38,6 +38,34 @@ export function parseTelemetry(deviceId: string, text: string): Telemetry | null
   }
 }
 
+const GAP_S = 300
+const KEEP_DAYS = 45
+
+/** Full detail for the last day, one reading per 5 minutes before that, nothing older than 45 days. */
+export function thin(history: Telemetry[], detailS = 86400): Telemetry[] {
+  const end = history.at(-1)?.ts ?? 0
+  let last = -Infinity
+  return history.filter((m) => {
+    if (m.ts < end - KEEP_DAYS * 86400) return false
+    if (m.ts >= end - detailS) return true
+    if (m.ts - last < GAP_S || !m.stable || m.event) return false
+    last = m.ts
+    return true
+  })
+}
+
+/** A compact copy for the browser's storage: about 250 KB for a month, so several scales fit. */
+export const pack = (history: Telemetry[]) => ({
+  sim: history.at(-1)?.sim ?? false,
+  rows: thin(history, 0).map((m) => [m.ts, Math.round(m.filteredKg * 1000), m.tempC]),
+})
+
+export function unpack(deviceId: string, saved: unknown): Telemetry[] {
+  const s = saved as { sim?: boolean; rows?: [number, number, number | null][] } | null
+  if (!Array.isArray(s?.rows)) return []
+  return s.rows.map(([ts, g, tempC]) => ({ deviceId, ts, seq: -1, grossKg: g / 1000, filteredKg: g / 1000, stable: true, event: false, tempC, sim: s.sim === true }))
+}
+
 /** Per-device bookkeeping. Buffered readings can arrive late, so history is kept sorted by time. */
 export class DeviceLog {
   online: boolean | null = null
@@ -46,7 +74,7 @@ export class DeviceLog {
   received = 0
   duplicates = 0
   rejected = 0
-  history: Telemetry[] = []
+  history: Telemetry[] = [] // every reading for the last day, then one per 5 minutes
   private seen = new Set<number>()
   private lowest = Infinity
   private highest = -Infinity
@@ -65,8 +93,9 @@ export class DeviceLog {
     this.lastArrival = arrivedAt
     let i = this.history.length
     while (i > 0 && this.history[i - 1].ts > m.ts) i--
-    this.history.splice(i, 0, m)
-    if (this.history.length > 20000) this.history.splice(0, 5000)
+    if (this.history[i - 1]?.ts === m.ts) this.history[i - 1] = m // already restored from a saved copy
+    else this.history.splice(i, 0, m)
+    if (this.history.length > 40000) this.history = thin(this.history)
     this.last = this.history[this.history.length - 1]
   }
 

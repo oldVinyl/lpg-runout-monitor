@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { parseCalibration, parseTrack, trackToCsv } from './csv'
-import { DeviceLog, parseTelemetry, parseTopic, type Telemetry } from './telemetry'
+import { DeviceLog, pack, parseTelemetry, parseTopic, thin, unpack, type Telemetry } from './telemetry'
 
 const msg = (seq: number, ts = seq * 5): Telemetry => ({ deviceId: 'rig-01', ts, seq, grossKg: 1, filteredKg: 1, stable: true, event: false, tempC: null, sim: false })
 
@@ -22,6 +22,22 @@ describe('telemetry', () => {
     expect(d.missing).toBe(0)
     expect(d.duplicates).toBe(1)
     expect(d.history.map((m) => m.seq)).toEqual([1, 2, 3, 4, 5])
+  })
+  it('keeps weeks of history small, and restores it', () => {
+    const long = Array.from({ length: 60 * 1440 }, (_, i) => ({ ...msg(i, i * 60), filteredKg: 20 - i / 10000 })) // 60 days, one a minute
+    const kept = thin(long)
+    expect(kept.at(-1)).toEqual(long.at(-1))
+    expect(kept.length).toBeLessThan(1441 + 45 * 288 + 1)
+    const saved = JSON.stringify(pack(long))
+    expect(saved.length).toBeLessThan(400_000)
+    const back = unpack('rig-01', JSON.parse(saved))
+    expect(back[0].ts).toBeGreaterThanOrEqual(15 * 86400 - 60)
+    expect(back.at(-1)!.filteredKg).toBeCloseTo(20 - 8.64, 1)
+    expect(unpack('rig-01', [{ ts: 1 }])).toEqual([]) // the older format
+    const d = new DeviceLog()
+    d.history = back
+    d.add({ ...msg(7, back[3].ts), filteredKg: 5 }, 0)
+    expect(d.history).toHaveLength(back.length)
   })
   it('treats a restart as a new session', () => {
     const d = new DeviceLog()
