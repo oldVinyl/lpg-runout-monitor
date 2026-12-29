@@ -23,6 +23,7 @@ export interface Series {
   dots?: boolean
   labels?: string[] // direct label for each dot
   hideFromTip?: boolean
+  faint?: boolean // one of many, drawn thin and see-through
 }
 export interface Band { name: string; points: [number, number, number][]; tone: 'blue' | 'red' } // x, low, high
 export interface Mark { x: number; label: string }
@@ -42,6 +43,7 @@ interface Props {
   fmtY: (y: number) => string
   xLabel?: string
   yLabel?: string
+  empty?: string
   legend?: boolean
   summary: string // for screen readers
 }
@@ -127,10 +129,10 @@ export function Chart(p: Props) {
           {p.bands?.map((b) => (
             <path key={b.name} className={`area f-${b.tone}`} d={`${path(b.points.map(([x, , hi]) => [x, hi]))}${path([...b.points].reverse().map(([x, lo]) => [x, lo])).replace('M', 'L')}Z`} />
           ))}
-          {inView.filter((s) => !s.scatter).map((s) => <path key={s.name} className={`line s-${s.tone}${s.dashed ? ' dashed' : ''}`} d={path(s.points)} />)}
+          {inView.filter((s) => !s.scatter).map((s) => <path key={s.name} className={`line s-${s.tone}${s.dashed ? ' dashed' : ''}${s.faint ? ' faint' : ''}`} d={path(s.points)} />)}
         </g>
         {p.refs?.map((r) => (
-          <g key={r.label}><line className="ref" x1={m.l} x2={w - m.r} y1={sy(r.y)} y2={sy(r.y)} /><text className="ref-label" x={w - m.r} y={sy(r.y) - 5} textAnchor="end">{r.label}</text></g>
+          <g key={r.label}><line className="ref" x1={m.l} x2={w - m.r} y1={sy(r.y)} y2={sy(r.y)} /><text className="ref-label" x={m.l + 6} y={sy(r.y) - 6}>{r.label}</text></g>
         ))}
         {p.marks?.map((k) => {
           const x = sx(k.x)
@@ -149,7 +151,7 @@ export function Chart(p: Props) {
           {readout.map(({ s, pt }) => <b key={s.name}><i className={`key line t-${s.tone}`} />{p.fmtY(pt[1])} <em>{s.name}</em></b>)}
         </div>
       )}
-      {!p.series.some((s) => s.points.length) && <p className="empty">No readings in this range.</p>}
+      {!p.series.some((s) => s.points.length) && <p className="empty">{p.empty ?? 'No readings in this range.'}</p>}
     </div>
   )
 }

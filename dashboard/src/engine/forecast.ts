@@ -69,7 +69,8 @@ function steadyRate(daily: number[]): RateModel {
   return { ...m, residuals: [...m.residuals.map((x) => x - drift), ...TYPICAL_SURPRISES.map((f) => f * m.level)] }
 }
 
-export function forecast(remainingKg: number, daily: number[], asOf: number, method: Method = 'v2', paths = FORECAST.paths, seed = 1): Forecast | null {
+/** A player that acts out one possible future per call and returns the days until empty. Pass `trace` to record it. */
+export function futures(remainingKg: number, daily: number[], method: Method = 'v2', seed = 1) {
   if (!daily.length) return null
   const lowConfidence = daily.length < FORECAST.minDays
   let { level, residuals, infoDays } = method === 'v1' ? fixedRate(daily, FORECAST.alpha) : steadyRate(daily)
@@ -82,9 +83,8 @@ export function forecast(remainingKg: number, daily: number[], asOf: number, met
 
   const r = makeRng(seed)
   const usable = Math.max(0, remainingKg - EMPTY_KG)
-  const days = new Float64Array(paths)
   const surprise = () => residuals[Math.floor(r() * residuals.length)]
-  for (let p = 0; p < paths; p++) {
+  const play = (trace?: [number, number][]) => {
     let rate = level
     if (method === 'v2') {
       let sum = 0
@@ -93,27 +93,36 @@ export function forecast(remainingKg: number, daily: number[], asOf: number, met
     }
     let gas = usable
     let d = 0
+    trace?.push([0, gas])
     while (d < FORECAST.maxDays) {
       const use = Math.max(0, rate + surprise())
       if (use >= gas) {
         d += use > 0 ? gas / use : 0
+        trace?.push([d, 0])
         break
       }
       gas -= use
       d++
+      trace?.push([d, gas])
     }
-    days[p] = d
+    return d
   }
-  days.sort()
+  return { level, lowConfidence, play }
+}
+
+export function forecast(remainingKg: number, daily: number[], asOf: number, method: Method = 'v2', paths = FORECAST.paths, seed = 1): Forecast | null {
+  const future = futures(remainingKg, daily, method, seed)
+  if (!future) return null
+  const days = Float64Array.from({ length: paths }, () => future.play()).sort()
   return {
     asOf,
     remainingKg,
-    ratePerDay: level,
+    ratePerDay: future.level,
     days,
     p10: quantile(days, 0.1),
     p50: quantile(days, 0.5),
     p90: quantile(days, 0.9),
-    lowConfidence,
+    lowConfidence: future.lowConfidence,
     historyDays: daily.length,
   }
 }
