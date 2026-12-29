@@ -6,6 +6,7 @@ import type { EvalResult } from '../engine/evaluate'
 import { toMarkdown } from '../engine/report'
 import { Chart, Figure, Table } from '../ui/Chart'
 import { Choice, Slider, Status } from '../ui/bits'
+import { PROJECT } from '../project'
 import { grams, pct } from '../ui/format'
 
 const h = (x: number) => (Number.isFinite(x) ? `${Math.round(x)} h` : 'n/a')
@@ -79,6 +80,7 @@ export default function Evaluation() {
     <div className={evalProgress !== null && evalProgress < 50 ? 'stale' : ''}>
       <section className="band field">
         <h1 className="page">Evaluation</h1>
+        <p className="onpaper">{PROJECT.title}. {PROJECT.author}{PROJECT.institution && `, ${PROJECT.institution}`}. {new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' })}. {r.options.seeds} simulated kitchens of each type, {grams(r.options.noiseKg)} of sensor noise, delivery in {r.options.policy.leadHours} hours plus a {r.options.policy.marginHours}-hour margin, {pct(r.options.policy.alpha)} accepted risk.</p>
         <p className="lead">{all.smart.ranOut < all.fixed.ranOut ? `The forecast let ${all.smart.ranOut} of ${all.smart.runs} cylinders run out. A fixed ${r.options.thresholdPct}% alert let ${all.fixed.ranOut}.` : `With these settings the forecast doesn’t beat the fixed alert: ${all.smart.ranOut} cylinders ran out against ${all.fixed.ranOut}.`} Every number on this page is simulated unless it says otherwise.</p>
         <dl className="bigs">
           <div><dt>{h(all.maeHours)}</dt><dd>average miss on the run-out time, across {all.forecasts.toLocaleString('en-GB')} forecasts</dd></div>
@@ -88,7 +90,7 @@ export default function Evaluation() {
         <div className="row"><button onClick={() => download('evaluation.md', toMarkdown(r, previous ?? undefined), 'text/markdown')}>Download report</button><button onClick={() => download('evaluation.json', JSON.stringify(r, null, 2), 'application/json')}>Raw results (JSON)</button><button onClick={() => print()}>Print</button></div>
       </section>
 
-      <section className="band">
+      <section className="band versus">
         <h2>Against the usual way</h2>
         <Figure wide title="Closer to the bottom left is better" note={`Each dot is one setting of the rule. Moving along a line trades running out for ordering too early. Too early means more than ${r.options.earlyDays} days before the gas would have finished.`}
           head={['Rule', 'Ran out', 'On time', 'Too early', 'Gas left at delivery']} rows={() => [...r.sweep.fixed.map((p) => [`Fixed ${p.setting}%`, p.ranOut, p.onTime, p.early, `${p.gasLeftPct.toFixed(0)}%`]), ...r.sweep.smart.map((p) => [`Forecast, covers ${p.setting} times normal use`, p.ranOut, p.onTime, p.early, `${p.gasLeftPct.toFixed(0)}%`])]}>
@@ -101,7 +103,7 @@ export default function Evaluation() {
         </div>
       </section>
 
-      <section className="band tint">
+      <section className="band tint honest">
         <h2>Is the forecast honest?</h2>
         <div className="grid2">
           <Figure title="When it says 80%, does it mean it?" note="On the diagonal, stated confidence matches reality." head={['Stated', 'Observed']} rows={() => r.reliability.map((p) => [pct(p.nominal), pct(p.observed)])}><Reliability r={r} /></Figure>
@@ -116,7 +118,7 @@ export default function Evaluation() {
         </div>
       </section>
 
-      <section className="band"><h2>By kitchen</h2>
+      <section className="band bykitchen"><h2>By kitchen</h2>
         <Table head={['Scenario', 'Average miss', 'Bias', 'In range', 'Range width', 'Weight error', 'Ran out, forecast', `Ran out, fixed ${r.options.thresholdPct}%`]} rows={rows.map((s) => [s.name, h(s.maeHours), `${s.biasHours >= 0 ? '+' : '−'}${h(Math.abs(s.biasHours))}`, pct(s.coverage), h(s.widthHours), grams(s.weightMaeKg), `${s.smart.ranOut} of ${s.smart.runs}`, `${s.fixed.ranOut} of ${s.fixed.runs}`])} />
         {beaten.length > 0 && <p><b>The fixed alert wins for {beaten.map((s) => s.name.toLowerCase()).join(' and ')}.</b> There, {r.options.thresholdPct}% happens to be plenty of warning. The trouble is that the same setting fails other kitchens, and nobody knows in advance which one they are.</p>}
         <p className="muted">Positive bias means it promised more time than there was.</p>

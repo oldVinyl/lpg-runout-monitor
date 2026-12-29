@@ -1,6 +1,8 @@
 /** One SVG chart: lines, bands and reference lines, with a crosshair, keyboard readout and table view. */
 import { useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react'
 
+import { onPaper, onRefit } from './printing'
+
 export function useWidth<T extends HTMLElement>() {
   const ref = useRef<T>(null)
   const [width, setWidth] = useState(640)
@@ -11,7 +13,8 @@ export function useWidth<T extends HTMLElement>() {
     fit() // before the first paint, so a phone never sees the desktop width
     const ro = new ResizeObserver(fit)
     ro.observe(el)
-    return () => ro.disconnect()
+    const off = onRefit(fit)
+    return () => { ro.disconnect(); off() }
   }, [])
   return [ref, width] as const
 }
@@ -83,7 +86,7 @@ export function Chart(p: Props) {
   const [ref, w] = useWidth<HTMLDivElement>()
   const [hover, setHover] = useState<number | null>(null)
   const clip = useId()
-  const h = p.height ?? 260
+  const h = (p.height ?? 260) * (onPaper() ? 0.88 : 1)
   const m = { l: 46, r: 14, t: p.marks?.length ? 26 : 12, b: 28 }
   const sx = (x: number) => m.l + ((x - p.x[0]) / (p.x[1] - p.x[0] || 1)) * (w - m.l - m.r)
   const sy = (y: number) => h - m.b - ((y - p.y[0]) / (p.y[1] - p.y[0] || 1)) * (h - m.t - m.b)
@@ -120,7 +123,7 @@ export function Chart(p: Props) {
       {(p.legend ?? shown.length > 1) && (
         <ul className="legend">{shown.map((s) => <li key={s.name}><i className={`key ${s.kind} t-${s.tone}`} />{s.name}</li>)}</ul>
       )}
-      <svg width={w} height={h} role="img" aria-label={p.summary} tabIndex={0} onPointerMove={onMove} onPointerLeave={() => setHover(null)} onBlur={() => setHover(null)} onKeyDown={onKey}>
+      <svg width={w} height={h} viewBox={`0 0 ${w} ${h}`} role="img" aria-label={p.summary} tabIndex={0} onPointerMove={onMove} onPointerLeave={() => setHover(null)} onBlur={() => setHover(null)} onKeyDown={onKey}>
         <clipPath id={clip}><rect x={m.l} y={m.t - 6} width={Math.max(0, w - m.l - m.r)} height={h - m.t - m.b + 7} /></clipPath>
         {ticks(p.y, 4).map((y) => (
           <g key={y}><line className="grid" x1={m.l} x2={w - m.r} y1={sy(y)} y2={sy(y)} /><text className="tick" x={m.l - 8} y={sy(y) + 4} textAnchor="end">{p.fmtY(y)}</text></g>

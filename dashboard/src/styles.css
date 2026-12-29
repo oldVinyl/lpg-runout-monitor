@@ -238,4 +238,23 @@ dialog { border: 0; padding: 0; width: min(620px, calc(100vw - 32px)); max-heigh
 }
 @media (max-width: 520px) { .guess { grid-template-columns: minmax(0, 1fr); } .lift { width: 150px !important; margin-inline: auto; } .statustable :is(th, td) { padding-right: 10px; white-space: normal; } .statustable :is(th, td):nth-child(2) { display: none; } .top { gap: 2px 4px; } .top button { padding-inline: 8px; } .steps { grid-template-columns: repeat(2, minmax(0, 1fr)); } .top .source { padding-inline: 8px; font-size: 14px; } .brand { font-size: 16px; gap: 6px; } .brand svg { width: 24px; } .deckbar progress, .deckbar .wide { display: none; } .hbars > div { grid-template-columns: 96px minmax(0, 1fr) 46px; } .stackl div, .keys div { grid-template-columns: 90px minmax(0, 1fr); } }
 @media (prefers-reduced-motion: reduce) { *, *::before { animation: none !important; transition: none !important; } }
-@media print { :root { --field: #fff; --band: #fff; --on-blue: #191328; --tint: #fff; } .top, .foot, .noprint, button, .button { display: none !important; } .band { padding: 14px 0; break-inside: avoid; } body { font-size: 12px; } }
+/* Paper: A4 on its side. ui/printing.ts switches [data-print] on just before the print dialog opens. */
+.onpaper { display: none; }
+@page { size: A4 landscape; margin: 11mm 12mm; }
+:root[data-print] {
+  --field: #ffffff; --tint: #ffffff; --band: #ffffff; --band-mute: #5d5570; --on-blue: #ffffff; --mute: #4a4358; --rule: #c9c3d2; --field-mute: #4a4358; --field-rule: #c9c3d2;
+  & body { width: 1030px; font-size: 13.5px; line-height: 1.42; }
+  & * { print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+  & :is(.top, .foot, .noprint, .skip, button, .button, .choice) { display: none !important; }
+  & .onpaper { display: block; max-width: none; font-size: 12px; color: var(--mute); }
+  & .band { padding: 0 0 14px; gap: 9px; } & .band.blue { color: var(--ink); }
+  & h1.page { font-size: 30px; } & h2 { font-size: 20px; border-top: 2px solid var(--ink); padding-top: 9px; } & h3 { font-size: 14.5px; }
+  & .lead { font-size: 15px; max-width: none; } & .muted, & .fig figcaption p, & .legend { font-size: 12.5px; } & p { max-width: none; }
+  & .bigs { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0 32px; } & .bigs dt { font-size: 28px; } & .bigs dd { max-width: none; margin-top: 2px; }
+  & table { font-size: 12.5px; } & :is(th, td) { padding: 4px 12px 4px 0; line-height: 1.35; } & .status { gap: 5px; } & .status svg { width: 13px; } & .scroll { overflow: visible; }
+  & .fig { gap: 8px; } & :is(.fig, tr, .bigs, .plain li) { break-inside: avoid; } & :is(h1, h2, h3) { break-after: avoid; }
+  & .grid2 { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px 36px; }
+  & .hbars { gap: 7px; } & .hbars i { height: 14px; } & .plain { gap: 4px; max-width: none; columns: 2; column-gap: 36px; display: block; } & .plain li { margin-bottom: 5px; }
+  & .versus { grid-template-columns: minmax(0, 1.75fr) minmax(0, 1fr); column-gap: 36px; } & .versus > h2 { grid-column: 1 / -1; } & .versus .grid2 { grid-template-columns: minmax(0, 1fr); align-content: start; }
+  & :is(.honest, .bykitchen) { break-before: page; }
+}
