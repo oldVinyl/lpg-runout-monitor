@@ -30,6 +30,9 @@ sim/out/
 node_modules/
 dashboard/dist/
 
+# Personal notes
+MY-NOTES.md
+
 # Docker volumes
 infra/data/
 .env.local

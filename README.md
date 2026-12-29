@@ -75,6 +75,8 @@ This starts Mosquitto on ports 1883 (MQTT) and 9001 (WebSockets, for the dashboa
 
 - [Design decisions](docs/decisions.md)
 - [Simulated results](docs/results-simulated.md)
+- [Assumptions, and how to check each one](docs/assumptions.md)
+- [Comparison with existing systems, and a reading list](docs/related-work.md)
 - [MVP roadmap](docs/mvp-roadmap.md)
 
 ## Safety

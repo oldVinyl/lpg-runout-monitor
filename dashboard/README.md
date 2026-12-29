@@ -22,7 +22,7 @@ Open <http://localhost:5173>. It starts on the simulation, so no hardware is nee
 |---|---|
 | Story | Explains the project, with a guessing game, a delivery-time race and a six-step walkthrough |
 | Monitor | One cylinder: gas left, run-out range, order-by date, history, events. Lean on it, swap it or cut its network |
-| Depot | Twelve invented customers, ranked by who can wait least. Ordering, shared trips, SMS preview |
+| Depot | Twelve invented customers, ranked by who can wait least. Ordering, shared trips, SMS preview. In live mode, every connected scale |
 | Bench | Calibration and noise tests, with CSV export. Also shows what survives an outage |
 | Evaluation | Scores the forecast against a fixed threshold, live in the browser. Exports Markdown and JSON |
 | Present | Twelve slides with working demos. `N` for notes, `F` for full screen, or open the notes in a second window |
@@ -38,13 +38,17 @@ Press `?` for all shortcuts.
 
 The message format is in [`docs/decisions.md`](../docs/decisions.md#mqtt). The firmware doesn't send it yet.
 
+Several scales work the same way: give each its own `DEVICE_ID`, and each appears on Monitor and Depot with its own history and forecast. While the dashboard is closed, Mosquitto holds up to 20,000 readings for it.
+
+A scale in another building needs a broker it can reach over the internet, with a login and TLS. This setup is for one local network.
+
 ### No rig? Use the fake one
 
 ```bash
 npm run fake-rig
 ```
 
-This runs a small broker and a pretend scale on this computer, on the same ports as Mosquitto, so stop Mosquitto first. Type `lean`, `cut`, `restore` or `put 5` to make things happen. Its messages are marked `"sim": true`, and the dashboard never counts them as evidence.
+This runs a small broker and a pretend scale on this computer, on the same ports as Mosquitto, so stop Mosquitto first. Add `-- --rigs 5` for five homes. Type `lean`, `cut`, `restore` or `put 5` to make things happen. Its messages are marked `"sim": true`, and the dashboard never counts them as evidence.
 
 ## Your name on the title slide
 
