@@ -18,6 +18,8 @@ Away 25–29 Dec. Shops and couriers are unreliable from about 23 Dec to 2 Jan, 
 | Sun 3 Jan | Rehearsal + freeze | Cold start on phone hotspot works; backup video saved; slides done; `v0.1-mvp` tagged by 6 pm |
 | Mon 4 Jan | Present | — |
 
+**Update, 29 Dec:** the dashboard, usage simulator, forecast and evaluation are done early, in TypeScript, in `dashboard/`. What's left is the physical side: calibration, filtering and MQTT on the ESP32, then the backend.
+
 ## If behind, cut in this order
 
 1. React dashboard → Swagger UI + plots
