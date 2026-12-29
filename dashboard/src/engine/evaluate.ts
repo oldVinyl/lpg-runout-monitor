@@ -1,6 +1,6 @@
 /** Scores the whole pipeline against the simulator, where the true answer is known. */
 import { analyse, dailyUse, indexAt } from './estimate'
-import { chanceEmptyWithin, DEFAULT_POLICY, forecast, shouldOrder, type Method, type Policy } from './forecast'
+import { chanceEmptyWithin, DEFAULT_POLICY, forecast, shouldOrder, waitDays, type Method, type Policy } from './forecast'
 import { mean, std } from './stats'
 import { makeRng } from './rng'
 import { SignalFilter, SignalSource } from './signal'
@@ -72,6 +72,8 @@ export interface EvalResult {
   scenarios: ScenarioResult[]
   overall: ScenarioResult
   sweep: { fixed: SweepPoint[]; smart: SweepPoint[] }
+  riskOnly: PolicyScore // the first ordering rule: 10% risk, no heavy-cooking check
+  late: { hours: number; fixed: PolicyScore; smart: PolicyScore }[] // deliveries slower than promised
   byHorizon: { label: string; maeHours: number; n: number }[]
   reliability: { nominal: number; observed: number }[]
   events: { leans: number; caught: number; falseAlarms: number; readings: number; swaps: number; swapsCaught: number; swapFalse: number }
@@ -82,13 +84,14 @@ export interface EvalResult {
 const EVAL_START = Date.UTC(2027, 0, 4) / 1000 // a Monday, fixed so results never depend on today's date
 
 const SWEEP_PCT = [10, 15, 20, 30, 40, 50, 60]
-const SWEEP_ALPHA = [0.4, 0.3, 0.2, 0.1, 0.05, 0.02]
+const SWEEP_COVER = [1, 1.5, 1.75, 2, 2.25, 2.5]
+const LATE_HOURS = [0, 12, 24]
 
 const blankPolicy = (): PolicyScore => ({ runs: 0, ranOut: 0, early: 0, onTime: 0, gasLeftPct: 0 })
 
-function scorePolicy(s: PolicyScore, orderAt: number | null, runoutAt: number, o: EvalOptions, gasAt: (t: number) => number) {
+function scorePolicy(s: PolicyScore, orderAt: number | null, runoutAt: number, o: EvalOptions, gasAt: (t: number) => number, lateHours = 0) {
   s.runs++
-  const arrives = orderAt === null ? Infinity : orderAt + o.policy.leadHours * 3600
+  const arrives = orderAt === null ? Infinity : orderAt + (o.policy.leadHours + lateHours) * 3600
   if (arrives > runoutAt) {
     s.ranOut++
     return
@@ -122,7 +125,10 @@ export function evaluate(o: EvalOptions = DEFAULT_EVAL, onProgress?: (done: numb
   const totalSmart = blankPolicy()
   const events = { leans: 0, caught: 0, falseAlarms: 0, readings: 0, swaps: 0, swapsCaught: 0, swapFalse: 0 }
   const sweepFixed = SWEEP_PCT.map(blankPolicy)
-  const sweepSmart = SWEEP_ALPHA.map(blankPolicy)
+  const sweepSmart = SWEEP_COVER.map(blankPolicy)
+  const riskOnly = blankPolicy()
+  const late = LATE_HOURS.map((hours) => ({ hours, fixed: blankPolicy(), smart: blankPolicy() }))
+  const wait = waitDays(o.policy)
   let example: EvalResult['example'] = { t: [], truth: [], p10: [], p50: [], p90: [] }
 
   const scenarios = SCENARIOS.map((spec, si) => {
@@ -160,19 +166,30 @@ export function evaluate(o: EvalOptions = DEFAULT_EVAL, onProgress?: (done: numb
         scorePolicy(sweepFixed[j], i < 0 ? null : run.t[i], runoutAt, o, gasAt)
       })
 
-      // Forecasts: scored once a day; the ordering rule is checked every 6 hours.
+      // Forecasts: scored once a day; the ordering rule is checked every 3 hours,
+      // skipping checks while there is far too much gas for any rule here to fire.
       let orderAt: number | null = null
-      const sweepAt = SWEEP_ALPHA.map((): number | null => null)
-      for (let t = start + DAY_S; t < runoutAt; t += DAY_S / 4) {
-        const use = dailyUse(a, t).map((d) => d.kg)
-        const f = forecast(a.remaining[indexAt(run.t, t)], use, t, o.method, 400, c.seed)
+      const sweepAt = SWEEP_COVER.map((): number | null => null)
+      let riskOnlyAt: number | null = null
+      let use: number[] = []
+      let usedDay = -1
+      for (let t = start + DAY_S; t < runoutAt; t += DAY_S / 8) {
+        const day = (t - start) / DAY_S
+        if (Math.floor(day) !== usedDay) {
+          usedDay = Math.floor(day)
+          use = dailyUse(a, t).map((d) => d.kg)
+        }
+        const scored = day >= 3 && Number.isInteger(day)
+        const left = a.remaining[indexAt(run.t, t)]
+        if (!scored && left > 4 * wait * mean(use)) continue
+        const f = forecast(left, use, t, o.method, 400, c.seed)
         if (!f) continue
         if (orderAt === null && shouldOrder(f, o.policy)) orderAt = t
-        SWEEP_ALPHA.forEach((alpha, j) => {
-          if (sweepAt[j] === null && shouldOrder(f, { ...o.policy, alpha })) sweepAt[j] = t
+        if (riskOnlyAt === null && shouldOrder(f, { ...o.policy, alpha: 0.1, cover: 0 })) riskOnlyAt = t
+        SWEEP_COVER.forEach((cover, j) => {
+          if (sweepAt[j] === null && shouldOrder(f, { ...o.policy, cover })) sweepAt[j] = t
         })
-        const day = (t - start) / DAY_S
-        if (day >= 3 && Number.isInteger(day)) {
+        if (scored) {
           const daysLeft = (runoutAt - t) / DAY_S
           rec.push({
             scenario: spec.id,
@@ -191,7 +208,12 @@ export function evaluate(o: EvalOptions = DEFAULT_EVAL, onProgress?: (done: numb
           }
         }
       }
-      SWEEP_ALPHA.forEach((_, j) => scorePolicy(sweepSmart[j], sweepAt[j], runoutAt, o, gasAt))
+      SWEEP_COVER.forEach((_, j) => scorePolicy(sweepSmart[j], sweepAt[j], runoutAt, o, gasAt))
+      scorePolicy(riskOnly, riskOnlyAt, runoutAt, o, gasAt)
+      for (const l of late) {
+        scorePolicy(l.fixed, fi < 0 ? null : run.t[fi], runoutAt, o, gasAt, l.hours)
+        scorePolicy(l.smart, orderAt, runoutAt, o, gasAt, l.hours)
+      }
       scorePolicy(smart, orderAt, runoutAt, o, gasAt)
       scorePolicy(totalSmart, orderAt, runoutAt, o, gasAt)
 
@@ -221,8 +243,10 @@ export function evaluate(o: EvalOptions = DEFAULT_EVAL, onProgress?: (done: numb
     overall: summarise('all', 'All scenarios', all, allErr, totalFixed, totalSmart),
     sweep: {
       fixed: sweepFixed.map((x, j) => ({ ...finishPolicy(x), setting: SWEEP_PCT[j] })),
-      smart: sweepSmart.map((x, j) => ({ ...finishPolicy(x), setting: SWEEP_ALPHA[j] })),
+      smart: sweepSmart.map((x, j) => ({ ...finishPolicy(x), setting: SWEEP_COVER[j] })),
     },
+    riskOnly: finishPolicy(riskOnly),
+    late: late.map((l) => ({ hours: l.hours, fixed: finishPolicy(l.fixed), smart: finishPolicy(l.smart) })),
     byHorizon: bins.map(([label, lo, hi]) => {
       const inBin = all.filter((r) => r.daysLeft >= lo && r.daysLeft < hi)
       return { label, n: inBin.length, maeHours: mean(inBin.map((r) => Math.abs(r.errorHours))) }

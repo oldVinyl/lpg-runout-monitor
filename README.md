@@ -35,10 +35,11 @@ From 180 simulated cylinders, with a two-day delivery ([full report](docs/result
 
 | | Forecast | Fixed 20% alert |
 |---|---|---|
-| Ran out before delivery | 23 | 78 |
-| Delivered too early | 8 | 15 |
+| Ran out before delivery | 2 | 78 |
+| Ran out when the delivery was a day late | 20 | 108 |
+| Delivered more than 4 days early | 25 | 15 |
 
-The forecast's P10 to P90 range held the true run-out 76% of the time, against a target of 80%. The fixed alert did better for one group, 12.5 kg households. Nothing has been measured on the real rig yet.
+The forecast's P10 to P90 range held the true run-out 76% of the time, against a target of 80%. Ordering earlier is the price of running out less. Nothing has been measured on the real rig yet.
 
 ## MVP scope (due 4 Jan 2027)
 

@@ -51,7 +51,7 @@ Fixed up front so implementation doesn't stall on choices. Change them here firs
 
 ### Buffering
 
-RAM ring buffer of 500 messages; a message is dropped from the buffer only after a successful publish.
+RAM ring buffer of 500 messages; a message is dropped from the buffer only after a successful publish. When it's full, the oldest goes first. A power cut loses the buffer.
 
 ## MQTT
 
@@ -80,7 +80,7 @@ The browser dashboard reads the same topics over MQTT WebSockets (port 9001), an
 
 ## Remaining gas
 
-`remainingKg = filteredKg − cylinder.tareKg`, clamped to [0, capacityKg]. Only `stable` readings are used. The tare weight is the TW stamped on the cylinder collar. Run-out = remaining ≤ 0.2 kg.
+`remainingKg = filteredKg − cylinder.tareKg`, clamped to [0, capacityKg]. Only `stable` readings are used, unless the scale is so noisy that fewer than half are. The tare weight is the TW stamped on the cylinder collar. Run-out = remaining ≤ 0.2 kg.
 
 ## Forecast
 
@@ -96,7 +96,16 @@ This is method **v2**. The original **v1** (exponential smoothing with α = 0.3,
 
 Reference implementation with tests: `dashboard/src/engine/` (`signal.ts` for the filter, `estimate.ts`, `forecast.ts`). The Java backend should reproduce it.
 
-**Ordering rule:** order when P(run-out before now + lead time + safety margin) > α. Defaults: 48 h, 12 h, 10%.
+**Ordering rule:** the wait is the lead time plus a safety margin (defaults 48 h and 12 h). Order as soon as either is true:
+
+1. P(run-out during the wait) ≥ 5%.
+2. The usable gas would no longer last the wait at 2 times this kitchen's normal use.
+
+Changed 29 Dec: the first rule was check 1 alone, at 10%. It let 19 of 180 simulated cylinders run out, because a forecast built from a few weeks of cooking hasn't seen the busiest days yet. The factor of 2 was picked on separate development kitchens, then scored once on the published ones: 2 of 180.
+
+- Empty cylinder: order. Too new to forecast: order at 20%. No cylinder on the scale: don't order.
+- Silent scale: keep counting down at normal use from the last reading.
+- One order at a time, and no new one until the scale has read the last delivery.
 
 API: `GET /api/cylinders/{id}/forecast?asOf=<ISO-8601>` uses only data up to `asOf`.
 

@@ -132,18 +132,39 @@ export function chanceEmptyWithin(f: Forecast, days: number): number {
 
 export interface Policy {
   leadHours: number // how long the depot takes to deliver
-  marginHours: number // extra safety
+  marginHours: number // extra time in case it is late
   alpha: number // accepted chance of running out first
+  cover: number // the gas left must also last the wait at this many times normal use
 }
 
-export const DEFAULT_POLICY: Policy = { leadHours: 48, marginHours: 12, alpha: 0.1 }
+export const DEFAULT_POLICY: Policy = { leadHours: 48, marginHours: 12, alpha: 0.05, cover: 2 }
 
-/** The project's rule: order when P(empty before a delivery could arrive) exceeds alpha. */
-export function shouldOrder(f: Forecast, p: Policy): boolean {
-  return chanceEmptyWithin(f, (p.leadHours + p.marginHours) / 24) > p.alpha
+export const waitDays = (p: Policy) => (p.leadHours + p.marginHours) / 24
+
+/**
+ * Latest sensible time to order, in days from asOf (0 or less means now). Whichever comes first:
+ *   - the chance of running out during the wait reaches alpha
+ *   - the gas left would no longer last the wait at `cover` times normal use
+ * The second check is there because the forecast only knows the surprises it has already seen.
+ */
+export function orderInDays(f: Forecast, p: Policy): number {
+  const byRisk = quantile(f.days, p.alpha) - waitDays(p)
+  const byCover = Math.max(0, f.remainingKg - EMPTY_KG) / f.ratePerDay - p.cover * waitDays(p)
+  return Math.min(byRisk, byCover)
 }
 
-/** Latest sensible time to order, in days from asOf (0 or less means now). */
-export const orderInDays = (f: Forecast, p: Policy) => quantile(f.days, p.alpha) - (p.leadHours + p.marginHours) / 24
+export const shouldOrder = (f: Forecast, p: Policy) => orderInDays(f, p) <= 0
 
-export const toDate = (asOf: number, days: number) => new Date((asOf + days * DAY_S) * 1000)
+/** A scale that has gone quiet doesn't stop the cooking: assume normal use since the last reading. */
+export function ageForecast(f: Forecast, elapsedDays: number): Forecast {
+  const less = (d: number) => Math.max(0, d - elapsedDays)
+  return {
+    ...f,
+    asOf: f.asOf + elapsedDays * DAY_S,
+    remainingKg: Math.max(EMPTY_KG, f.remainingKg - f.ratePerDay * elapsedDays),
+    days: f.days.map(less),
+    p10: less(f.p10),
+    p50: less(f.p50),
+    p90: less(f.p90),
+  }
+}

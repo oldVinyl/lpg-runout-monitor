@@ -2,7 +2,7 @@
 
 > Every number here comes from simulated cylinders, where the true answer is known. None of it is a measurement from the real rig.
 
-60 simulated kitchens in each of 3 scenarios, followed from a full cylinder until it runs out. Sensor noise 15 g. Delivery takes 48 h, safety margin 12 h, accepted risk 10%.
+60 simulated kitchens in each of 3 scenarios, followed from a full cylinder until it runs out. Sensor noise 15 g. Delivery takes 48 h, safety margin 12 h, accepted risk 5%, with gas for 2 times normal cooking until the delivery arrives.
 
 ## Forecast accuracy
 
@@ -25,8 +25,8 @@
 
 | Method | Mean error | Coverage | Ran out before delivery |
 |---|---|---|---|
-| v1 | 63 h | 47% | 28 of 180 |
-| v2 | 45 h | 76% | 23 of 180 |
+| v1 | 63 h | 47% | 3 of 180 |
+| v2 | 45 h | 76% | 2 of 180 |
 
 ## Against a fixed threshold
 
@@ -41,12 +41,32 @@
 | Fixed 40% | 4 | 97 | 79 | 23% |
 | Fixed 50% | 2 | 77 | 101 | 33% |
 | Fixed 60% | 1 | 64 | 115 | 43% |
-| Forecast, 40% risk | 65 | 115 | 0 | 8% |
-| Forecast, 30% risk | 46 | 134 | 0 | 9% |
-| Forecast, 20% risk | 34 | 142 | 4 | 12% |
-| Forecast, 10% risk | 23 | 149 | 8 | 14% |
-| Forecast, 5% risk | 14 | 154 | 12 | 16% |
-| Forecast, 2% risk | 9 | 158 | 13 | 18% |
+| Forecast, covers 1x normal use | 13 | 155 | 12 | 16% |
+| Forecast, covers 1.5x normal use | 11 | 157 | 12 | 17% |
+| Forecast, covers 1.75x normal use | 8 | 156 | 16 | 19% |
+| Forecast, covers 2x normal use | 2 | 153 | 25 | 23% |
+| Forecast, covers 2.25x normal use | 1 | 130 | 49 | 27% |
+| Forecast, covers 2.5x normal use | 0 | 109 | 71 | 31% |
+| First version of the rule, 10% risk only | 19 | 153 | 8 | 14% |
+
+By kitchen, with the settings above:
+
+| Scenario | Ran out | Too early | Gas left at delivery |
+|---|---|---|---|
+| Household, 6 kg | 1 of 60 | 13 | 22% |
+| Household, 12.5 kg | 0 of 60 | 7 | 10% |
+| Chop bar, 14.5 kg | 1 of 60 | 5 | 36% |
+| All scenarios | 2 of 180 | 25 | 23% |
+
+## When the delivery is late
+
+Orders are placed expecting 48 h, then the delivery takes longer.
+
+| Late by | Ran out, forecast | Ran out, fixed 20% |
+|---|---|---|
+| 0 h | 2 of 180 | 78 of 180 |
+| 12 h | 7 of 180 | 89 of 180 |
+| 24 h | 20 of 180 | 108 of 180 |
 
 ## Signal and events
 
@@ -62,6 +82,7 @@
 ## Limits of this evidence
 
 - The simulator and the forecast were written for the same project, so these scores show the method works on this kind of usage, not on real homes.
+- No rule here reaches zero in every case. A kitchen that suddenly cooks far more than it ever has, or a delivery much later than promised, can still run out.
 - Swaps and leaning are simulated as clean jumps. Real ones will be messier.
 - Forecast settings were chosen on one set of simulated kitchens and scored here on a different set.
 

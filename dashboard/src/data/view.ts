@@ -1,6 +1,6 @@
 /** One cylinder at one moment, computed the same way for simulated, live and replayed data. */
 import { analyse, dailyUse, indexAt, type Analysis, type Change, type DayUse } from '../engine/estimate'
-import { forecast, type Forecast } from '../engine/forecast'
+import { ageForecast, forecast, orderInDays, type Forecast, type Policy } from '../engine/forecast'
 import { median } from '../engine/stats'
 import { DAY_S, EMPTY_KG, type Customer, type Track } from '../engine/usage'
 
@@ -11,6 +11,8 @@ export interface CylinderView {
   index: number // latest reading at `now`, -1 when there is none
   lastAt: number | null
   remainingKg: number
+  absent: boolean // the scale reads less than the empty cylinder weighs
+  staleDays: number // time since the last reading
   fraction: number
   tempC: number | null
   burning: boolean
@@ -54,6 +56,7 @@ export function viewAt(customer: Customer, track: Track, now: number, seenUntil 
     c.f = index >= 0 ? forecast(remainingKg, c.daily.map((d) => d.kg), t) : null
   }
 
+  const staleDays = index >= 0 ? Math.max(0, now - a.t[index]) / DAY_S : 0
   const changes = a.changes.filter((x) => x.at <= t)
   const swap = changes.filter((x) => x.kind === 'refill').at(-1)
   const cycleFrom = swap ? swap.at : (a.t[0] ?? 0)
@@ -69,13 +72,29 @@ export function viewAt(customer: Customer, track: Track, now: number, seenUntil 
     customer, now, a, index,
     lastAt: index >= 0 ? a.t[index] : null,
     remainingKg,
+    absent: index >= 0 && a.net[index] < -0.3,
+    staleDays,
     fraction: remainingKg / customer.capacityKg,
     tempC: index >= 0 ? track.temp[index] : null,
     burning,
     daily: c.daily,
     cycleDaily: c.daily.filter((d) => d.day >= cycleFrom).map((d) => d.kg),
     cycleStartKg: startIndex >= 0 ? Math.max(remainingKg, a.remaining[startIndex]) : customer.capacityKg,
-    f: remainingKg <= EMPTY_KG ? null : c.f, // an empty cylinder has nothing left to forecast
+    // An empty cylinder has nothing left to forecast. A quiet scale's forecast keeps counting down.
+    f: remainingKg <= EMPTY_KG || !c.f ? null : staleDays > STALE_DAYS ? ageForecast(c.f, (now - c.f.asOf) / DAY_S) : c.f,
     changes,
   }
 }
+
+/** Longer than any normal gap between readings. */
+export const STALE_DAYS = 2 / 24
+
+/** Days until an order is due, 0 or less for now, or null when there's nothing to go on. */
+export function orderDue(v: CylinderView, p: Policy): number | null {
+  if (v.index < 0 || v.absent) return null
+  if (v.remainingKg <= EMPTY_KG) return 0
+  if (!v.f) return v.fraction <= 0.2 ? 0 : null // too new to forecast, so fall back on a plain threshold
+  return orderInDays(v.f, p)
+}
+
+export const needsOrder = (v: CylinderView, p: Policy) => (orderDue(v, p) ?? 1) <= 0

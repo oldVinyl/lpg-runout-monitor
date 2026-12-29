@@ -3,7 +3,7 @@ import { bufferMinutes, simulateOutage } from './buffer'
 import { assessCalibration } from './calibration'
 import { analyse, dailyUse } from './estimate'
 import { evaluate, evaluateSignal, DEFAULT_EVAL } from './evaluate'
-import { chanceEmptyWithin, forecast, shouldOrder } from './forecast'
+import { ageForecast, chanceEmptyWithin, DEFAULT_POLICY, forecast, orderInDays, shouldOrder } from './forecast'
 import { makeRng } from './rng'
 import { mean } from './stats'
 import { DAY_S, simulate, swapCylinder, type Customer } from './usage'
@@ -80,9 +80,22 @@ describe('forecast', () => {
   })
   it('orders sooner when delivery is slower', () => {
     const f = forecast(2.2, [0.4, 0.5, 0.6, 0.5, 0.4], START)! // about 4 days left
-    expect(shouldOrder(f, { leadHours: 12, marginHours: 0, alpha: 0.1 })).toBe(false)
-    expect(shouldOrder(f, { leadHours: 120, marginHours: 0, alpha: 0.1 })).toBe(true)
+    expect(shouldOrder(f, { leadHours: 12, marginHours: 0, alpha: 0.1, cover: 1 })).toBe(false)
+    expect(shouldOrder(f, { leadHours: 120, marginHours: 0, alpha: 0.1, cover: 1 })).toBe(true)
     expect(chanceEmptyWithin(f, 0)).toBe(0)
+  })
+  it('orders while the gas would still last the wait at twice normal use', () => {
+    const f = forecast(12, Array(20).fill(0.4), START)! // a perfectly steady kitchen, so the risk check alone would wait
+    const at = f.asOf + orderInDays(f, DEFAULT_POLICY) * DAY_S
+    const left = f.remainingKg - 0.2 - ((at - START) / DAY_S) * f.ratePerDay
+    expect(left / (2 * f.ratePerDay)).toBeCloseTo(2.5, 5)
+  })
+  it('keeps counting down while the scale is silent', () => {
+    const f = forecast(4, [0.4, 0.5, 0.6, 0.5, 0.4], START)!
+    const later = ageForecast(f, 3)
+    expect(later.p50).toBeCloseTo(f.p50 - 3, 5)
+    expect(orderInDays(later, DEFAULT_POLICY)).toBeCloseTo(orderInDays(f, DEFAULT_POLICY) - 3, 5)
+    expect(shouldOrder(ageForecast(f, 30), DEFAULT_POLICY)).toBe(true)
   })
 })
 
