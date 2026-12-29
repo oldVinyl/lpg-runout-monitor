@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { trackToCsv, download, localDate } from '../data/csv'
 import { FLEET } from '../data/fleet'
 import { currentView, devices, leanNow, openOrder, persist, placeOrder, resetSim, sendCommand, set, specFor, swapNow, toggleNetwork, useStore } from '../data/store'
-import type { CylinderView } from '../data/view'
+import { STALE_DAYS, type CylinderView } from '../data/view'
 import { indexAt } from '../engine/estimate'
 import { DAY_S } from '../engine/usage'
 import { Figure, Table } from '../ui/Chart'
@@ -147,7 +147,7 @@ function Body({ v, range, setRange, ext }: { v: CylinderView; range: number; set
   const { f } = v
   const scale = v.a.net[v.index] + v.customer.tareKg // NaN while disturbed, which passes both checks below
   const spare = scale - v.customer.tareKg - v.customer.capacityKg
-  const absent = s.source !== 'sim' && scale < v.customer.tareKg - 0.3
+  const { absent } = v
   const misfit = s.source === 'sim' ? '' : spare > 0.3 ? `The scale reads ${kg(scale)}, more than this cylinder can weigh. Check the sizes under “This cylinder”.` : absent ? `The scale reads ${kg(scale)}, less than the empty cylinder. Is it on the scale?` : ''
   const events = [...v.changes].reverse().slice(0, 40)
   const daily = v.daily.slice(-(range || 60))
@@ -161,6 +161,7 @@ function Body({ v, range, setRange, ext }: { v: CylinderView; range: number; set
         <div className="readout">
           <p className="hero-num">{f ? days(f.p50) : absent ? 'No cylinder' : v.remainingKg <= 0.2 ? 'Empty' : 'Learning'}</p>
           <p className="lead">{f ? <>of gas left, most likely until <b>{date(v.now + f.p50 * DAY_S)}</b>. Between {date(v.now + f.p10 * DAY_S)} and {date(v.now + f.p90 * DAY_S)}.</> : v.remainingKg <= 0.2 ? (absent ? 'Nothing to forecast until a cylinder is on the scale.' : 'Nothing left to burn. The forecast starts again with the next cylinder.') : `${kg(v.remainingKg, 2)} left. A date needs a full day of cooking first.`}</p>
+          {v.staleDays > STALE_DAYS && <p><Status tone="warn">No reading for {days(v.staleDays)}. This assumes normal cooking since then.</Status></p>}
           {misfit && <p><Status tone="warn">{misfit}</Status></p>}
           {f?.lowConfidence && <p><Status tone="warn">Low confidence: {f.historyDays} of 3 days learned</Status></p>}
           {!absent && <div className={`verdict ${say.tone}`}><Status tone={say.tone}>{say.title}</Status><p>{say.detail}</p></div>}

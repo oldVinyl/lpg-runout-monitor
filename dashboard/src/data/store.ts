@@ -4,11 +4,11 @@ import type { MqttClient } from 'mqtt'
 import { BUFFER_SIZE } from '../engine/buffer'
 import type { CalPoint } from '../engine/calibration'
 import { DEFAULT_EVAL, type EvalOptions, type EvalResult } from '../engine/evaluate'
-import { DEFAULT_POLICY, shouldOrder, type Policy } from '../engine/forecast'
+import { DEFAULT_POLICY, type Policy } from '../engine/forecast'
 import { DAY_S, STEP_S, swapCylinder, type Customer, type SimRun, type Track } from '../engine/usage'
 import { FLEET, runFleet } from './fleet'
-import { DeviceLog, parseTelemetry, parseTopic, type Telemetry } from './telemetry'
-import { viewAt, type CylinderView } from './view'
+import { DeviceLog, pack, parseTelemetry, parseTopic, unpack } from './telemetry'
+import { needsOrder, viewAt, type CylinderView } from './view'
 
 export type Source = 'sim' | 'live' | 'replay'
 export type Connection = 'off' | 'connecting' | 'connected' | 'lost'
@@ -89,10 +89,12 @@ const prefers = (q: string) => typeof matchMedia === 'function' && matchMedia(q)
 const startNow = Math.floor(Date.now() / 1000 / STEP_S) * STEP_S
 const defaultBroker = `ws://${location.hostname && location.protocol !== 'https:' ? location.hostname : 'localhost'}:9001`
 
+const savedPolicy = load<Policy | null>('policy', null)
+
 let state: State = {
   source: 'sim',
   theme: load('theme', prefers('(prefers-color-scheme: dark)') ? 'dark' : 'light'),
-  policy: load('policy', DEFAULT_POLICY),
+  policy: savedPolicy?.cover ? savedPolicy : DEFAULT_POLICY, // one saved before `cover` existed is out of date
   now: startNow,
   playing: !prefers('(prefers-reduced-motion: reduce)'),
   speed: 1800,
@@ -220,8 +222,10 @@ function advance(seconds: number) {
   }
   if (state.autoOrder) {
     for (const c of FLEET) {
-      const { f } = simView(c.id)
-      if (f && !openOrder(c.id) && shouldOrder(f, state.policy)) placeOrder(c.id, true)
+      const v = simView(c.id)
+      // One order at a time, and none until the scale has had a chance to see the last delivery.
+      const waiting = state.orders.some((o) => o.customerId === c.id && o.arrivesAt > (v.lastAt ?? 0) - 1200)
+      if (!waiting && needsOrder(v, state.policy)) placeOrder(c.id, true)
     }
   }
 }
@@ -247,12 +251,28 @@ const deviceLog = (id: string) => {
   let d = devices.get(id)
   if (!d) {
     d = new DeviceLog()
-    for (const m of load<Telemetry[]>(`history.${id}`, [])) d.history.push(m)
+    d.history = unpack(id, load<unknown>(`history.${id}`, null))
     d.last = d.history.at(-1) ?? null
     devices.set(id, d)
   }
   return d
 }
+
+const randomId = () => Math.random().toString(16).slice(2, 10)
+const sessionId = () => {
+  const id = load('session', '') || `runout-main-${randomId()}`
+  save('session', id)
+  return id
+}
+let mainTab: Promise<boolean> | null = null
+const holdMainTab = () =>
+  (mainTab ??= new Promise((done) => {
+    if (!navigator.locks) return done(false)
+    void navigator.locks.request('runout-mqtt', { ifAvailable: true }, (lock) => {
+      done(!!lock)
+      return lock ? new Promise(() => {}) : undefined // held until the tab closes
+    })
+  }))
 
 export async function connect(url: string) {
   disconnect()
@@ -260,7 +280,9 @@ export async function connect(url: string) {
   set({ brokerUrl: url, connection: 'connecting', connectionError: '' })
   try {
     const { default: mqtt } = await import('mqtt')
-    const c = mqtt.connect(url, { reconnectPeriod: 3000, connectTimeout: 6000, clientId: `runout-${Math.random().toString(16).slice(2, 10)}` })
+    // A named session lets the broker hold readings while this page is closed. Only one tab may use the name.
+    const main = await holdMainTab()
+    const c = mqtt.connect(url, { reconnectPeriod: 3000, connectTimeout: 6000, clean: !main, clientId: main ? sessionId() : `runout-${randomId()}` })
     client = c
     c.on('connect', () => {
       c.subscribe(['lpg/+/telemetry', 'lpg/+/status'], { qos: 1 }, (err) => {
@@ -299,31 +321,29 @@ export function sendCommand(deviceId: string, command: string): Promise<void> {
   })
 }
 
-// Keep a minute-by-minute copy, so a page refresh doesn't erase days of learning.
+// Keep a small copy, so a page refresh doesn't erase weeks of learning.
 setInterval(() => {
-  for (const [id, d] of devices) {
-    let last = -Infinity
-    save(`history.${id}`, d.history.filter((m) => m.ts - last >= 60 && ((last = m.ts), true)).slice(-15000))
-  }
+  for (const [id, d] of devices) save(`history.${id}`, pack(d.history))
 }, 30000)
 
 const DEFAULT_SPEC: CylinderSpec = { label: 'My cylinder', capacityKg: 6, tareKg: 8 }
 export const specFor = (id: string) => state.specs[id] ?? DEFAULT_SPEC
 const asCustomer = (id: string, s: CylinderSpec): Customer => ({ id: `ext-${id}`, name: s.label, area: '', profile: 'household', capacityKg: s.capacityKg, tareKg: s.tareKg, seed: 1 })
 
-let liveTrack: { id: string; tick: number; track: Track } | null = null
-export function liveView(): CylinderView | null {
-  const d = devices.get(state.device)
+const liveTracks = new Map<string, { received: number; track: Track }>()
+/** Any connected scale. Each has its own cylinder, history and forecast. */
+export function liveView(id = state.device): CylinderView | null {
+  const d = devices.get(id)
   if (!d?.last) return null
-  if (!liveTrack || liveTrack.id !== state.device || liveTrack.tick !== state.tick) {
-    const h = d.history
-    liveTrack = {
-      id: state.device,
-      tick: state.tick,
-      track: { t: h.map((m) => m.ts), gross: h.map((m) => m.filteredKg), temp: h.map((m) => m.tempC) },
-    }
+  let live = liveTracks.get(id)
+  if (!live || live.received !== d.received) {
+    // Only settled readings count, unless the scale is so noisy that there are hardly any.
+    const settled = d.history.filter((m) => m.stable && !m.event)
+    const h = settled.length * 2 >= d.history.length ? settled : d.history
+    live = { received: d.received, track: { t: h.map((m) => m.ts), gross: h.map((m) => m.filteredKg), temp: h.map((m) => m.tempC) } }
+    liveTracks.set(id, live)
   }
-  return viewAt(asCustomer(state.device, specFor(state.device)), liveTrack.track, d.last.ts)
+  return viewAt(asCustomer(id, specFor(id)), live.track, Math.max(d.last.ts, Math.floor(Date.now() / 1000)), d.last.ts)
 }
 
 export const replayView = (): CylinderView | null =>

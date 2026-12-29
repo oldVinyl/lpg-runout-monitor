@@ -25,7 +25,7 @@ export function Tradeoff({ r, height }: { r: EvalResult; height?: number }) {
   const right = Math.max(...line(r.sweep.fixed).map((p) => p[0]), 0.1)
   return (
     <Chart height={height ?? 340} x={[-0.02, right * 1.1]} y={[0, Math.min(1, top * 1.1)]} fmtX={(v) => pct(Math.max(0, v))} fmtY={pct} xLabel="Delivered too early (ran out first, on the left axis)"
-      series={[{ name: 'Fixed threshold', points: line(r.sweep.fixed), tone: 'grey', dots: true, labels: r.sweep.fixed.map((p) => `${p.setting}%`) }, { name: 'Forecast, by accepted risk', points: line(r.sweep.smart), tone: 'blue', dots: true }]}
+      series={[{ name: 'Fixed threshold', points: line(r.sweep.fixed), tone: 'grey', dots: true, labels: r.sweep.fixed.map((p) => `${p.setting}%`) }, { name: 'Forecast, by how much heavy cooking it allows for', points: line(r.sweep.smart), tone: 'blue', dots: true }]}
       summary="Trade-off between running out and ordering too early, for the fixed threshold and the forecast" />
   )
 }
@@ -91,9 +91,14 @@ export default function Evaluation() {
       <section className="band">
         <h2>Against the usual way</h2>
         <Figure wide title="Closer to the bottom left is better" note={`Each dot is one setting of the rule. Moving along a line trades running out for ordering too early. Too early means more than ${r.options.earlyDays} days before the gas would have finished.`}
-          head={['Rule', 'Ran out', 'On time', 'Too early', 'Gas left at delivery']} rows={() => [...r.sweep.fixed.map((p) => [`Fixed ${p.setting}%`, p.ranOut, p.onTime, p.early, `${p.gasLeftPct.toFixed(0)}%`]), ...r.sweep.smart.map((p) => [`Forecast, ${pct(p.setting)} risk`, p.ranOut, p.onTime, p.early, `${p.gasLeftPct.toFixed(0)}%`])]}>
+          head={['Rule', 'Ran out', 'On time', 'Too early', 'Gas left at delivery']} rows={() => [...r.sweep.fixed.map((p) => [`Fixed ${p.setting}%`, p.ranOut, p.onTime, p.early, `${p.gasLeftPct.toFixed(0)}%`]), ...r.sweep.smart.map((p) => [`Forecast, covers ${p.setting} times normal use`, p.ranOut, p.onTime, p.early, `${p.gasLeftPct.toFixed(0)}%`])]}>
           <Tradeoff r={r} />
         </Figure>
+        <div className="grid2">
+          <div className="fig"><h3>When the delivery is late</h3><p>Orders go out expecting {r.options.policy.leadHours} hours, then the truck takes longer.</p>
+            <Table head={['Late by', 'Ran out, forecast', `Ran out, fixed ${r.options.thresholdPct}%`]} rows={r.late.map((l) => [l.hours ? `${l.hours} hours` : 'On time', `${l.smart.ranOut} of ${l.smart.runs}`, `${l.fixed.ranOut} of ${l.fixed.runs}`])} /></div>
+          <div className="fig"><h3>Why it plans for heavy cooking</h3><p>The first ordering rule trusted the forecast alone and accepted a 10% risk. On these kitchens {r.riskOnly.ranOut} of {r.riskOnly.runs} ran out. A forecast only knows the surprises it has already seen.</p><p>Now the gas left must also last the wait at {r.options.policy.cover} times normal use. That brings it to {all.smart.ranOut}, and {all.smart.early} deliveries come early, up from {r.riskOnly.early}. No rule can promise zero.</p></div>
+        </div>
       </section>
 
       <section className="band tint">
@@ -127,6 +132,7 @@ export default function Evaluation() {
           <Slider id="e-thr" label="Fixed alert at" value={o.thresholdPct} min={5} max={60} step={5} show={(v) => `${v}%`} onChange={(thresholdPct) => put({ thresholdPct })} />
           <Slider id="e-lead" label="Delivery takes" value={o.policy.leadHours} min={6} max={120} step={6} show={(v) => `${v} hours`} onChange={(leadHours) => put({ policy: { ...o.policy, leadHours } })} />
           <Slider id="e-risk" label="Accepted risk" value={o.policy.alpha} min={0.02} max={0.4} step={0.01} show={pct} onChange={(alpha) => put({ policy: { ...o.policy, alpha } })} />
+          <Slider id="e-cover" label="Gas left must cover" value={o.policy.cover} min={1} max={3} step={0.25} show={(v) => `${v} times normal use`} onChange={(cover) => put({ policy: { ...o.policy, cover } })} />
           <Slider id="e-early" label="Too early means over" value={o.earlyDays} min={1} max={10} step={1} show={(v) => `${v} days`} onChange={(earlyDays) => put({ earlyDays })} />
         </div>
         <Choice label="Forecast method" value={o.method} options={[['v2', 'Current method'], ['v1', 'Original method']]} onChange={(method) => put({ method })} />

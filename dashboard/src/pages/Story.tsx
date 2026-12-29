@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { simView, useStore } from '../data/store'
-import { DEFAULT_POLICY, orderInDays, shouldOrder } from '../engine/forecast'
+import { DEFAULT_POLICY, orderInDays, shouldOrder, waitDays } from '../engine/forecast'
 import { FEATURES, PROJECT, STACK } from '../project'
 import { Figure, Table } from '../ui/Chart'
 import { CylinderRecord, redZone, RemainingChart, Slider, Status } from '../ui/bits'
@@ -14,7 +14,7 @@ const HERO = { cap: 12.5, rate: 0.62, uses: [0.5, 0.7, 0.42, 0.95, 1.1, 0.55, 0.
 
 export function HeroRecord() {
   const [gas, setGas] = useState(6.8)
-  const zone = 0.2 + HERO.rate * 3.2
+  const zone = 0.2 + HERO.rate * DEFAULT_POLICY.cover * waitDays(DEFAULT_POLICY)
   const left = Math.max(0, gas - 0.2) / HERO.rate
   return (
     <div className="hero-record">
@@ -94,7 +94,7 @@ const STEPS = ['Weigh', 'Filter', 'Subtract', 'Learn', 'Forecast', 'Order'] as c
 
 export function HowItWorks() {
   useStore((s) => s.now)
-  const [step, setStep] = useState(1)
+  const [step, setStep] = useState(0)
   const v = simView('sim-02')
   const c = v.customer
   const gross = v.remainingKg + c.tareKg
@@ -112,7 +112,7 @@ export function HowItWorks() {
             <div className="cols" role="img" aria-label="Gas used per day">{v.daily.slice(-14).map((d) => <div key={d.day} title={`${date(d.day)}: ${kg(d.kg, 2)}`}><i style={{ height: `${(d.kg / max) * 100}%` }} /><span>{date(d.day)[0]}</span></div>)}</div>
           </Figure></>}
         {step === 4 && <><div><h3>A range, not a promise</h3><p>The engine plays out 1,000 possible futures from this kitchen’s own habits. The middle one is the best guess, and the spread shows how sure it is.</p>{v.f && <p>Right now: <b>{days(v.f.p50)}</b>, likely between {days(v.f.p10)} and {days(v.f.p90)}.</p>}</div><RemainingChart v={v} policy={DEFAULT_POLICY} from={v.now - 14 * DAY_S} height={260} /></>}
-        {step === 5 && <><div><h3>Order while there’s still time</h3><p>If the chance of running out before a delivery could arrive goes above 10%, it’s time. A slow depot or a busy kitchen moves the order earlier without anyone changing a setting.</p>
+        {step === 5 && <><div><h3>Order while there’s still time</h3><p>Two questions decide it. Is there more than a 5% chance of running out before a delivery could arrive? And if this kitchen suddenly cooked twice as much, would the gas still last the wait? If either answer is bad, it orders.</p>
           {v.f && <p>With a two-day delivery: <b>{shouldOrder(v.f, DEFAULT_POLICY) ? 'order now' : `order by ${date(v.now + orderInDays(v.f, DEFAULT_POLICY) * DAY_S)}`}</b>. That’s {kg(redZone(v.f, DEFAULT_POLICY))} still in the cylinder.</p>}</div><CylinderRecord v={v} policy={DEFAULT_POLICY} /></>}
       </div>
     </div>
