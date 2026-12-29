@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Runout</title>
+    <meta name="description" content="Forecasts the day an LPG cylinder runs out, and orders the refill in time. A final year project for kitchens in Ghana." />
+    <link rel="icon" href="./favicon.svg" type="image/svg+xml" />
+    <script>
+      // Set the theme before first paint, so there is no flash.
+      try { document.documentElement.dataset.theme = JSON.parse(localStorage.getItem('runout.theme')) || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light') } catch { document.documentElement.dataset.theme = 'light' }
+    </script>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+    <noscript>This dashboard runs its simulation in your browser, so it needs JavaScript.</noscript>
+  </body>
+</html>
