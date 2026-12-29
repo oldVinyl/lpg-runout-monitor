@@ -18,8 +18,9 @@ export default function Depot() {
   const live = s.source === 'live'
   const views = live ? [...devices.keys()].flatMap((id) => { const v = liveView(id); return v ? [{ id, c: { ...v.customer, area: id }, v }] : [] }) : FLEET.map((c) => ({ id: c.id, c, v: simView(c.id) }))
   const rows = views.map((r) => {
-    const known = orderDue(r.v, s.policy)
-    return { ...r, order: live ? undefined : openOrder(r.id), known: known !== null, due: r.v.remainingKg <= 0.2 && known !== null ? -99 : known ?? 99, now: known !== null && known <= 0 }
+    const sized = !live || !!s.specs[r.id] // without the cylinder's size, any advice would be a guess
+    const known = sized ? orderDue(r.v, s.policy) : null
+    return { ...r, sized, order: live ? undefined : openOrder(r.id), known: known !== null, due: r.v.remainingKg <= 0.2 && known !== null ? -99 : known ?? 99, now: known !== null && known <= 0 }
   }).sort((a, b) => a.due - b.due)
   const shown = rows.filter((r) => !area || r.c.area === area)
   const areas = [...new Set(FLEET.map((c) => c.area))].sort()
@@ -49,27 +50,27 @@ export default function Depot() {
           <Slider id="lead" label="Delivery takes" value={s.policy.leadHours} min={6} max={120} step={6} show={(v) => `${v} hours`} onChange={(leadHours) => put({ leadHours })} />
           <Slider id="margin" label="Safety margin" value={s.policy.marginHours} min={0} max={48} step={6} show={(v) => `${v} hours`} onChange={(marginHours) => put({ marginHours })} />
           <Slider id="risk" label="Accepted risk of running out" value={s.policy.alpha} min={0.02} max={0.4} step={0.01} show={pct} onChange={(alpha) => put({ alpha })} />
-          <Slider id="cover" label="Gas left must cover" value={s.policy.cover} min={1} max={3} step={0.25} show={(v) => `${v} times normal use`} onChange={(cover) => put({ cover })} />
+          <Slider id="cover" label="Gas left must cover" value={s.policy.cover} min={1} max={3} step={0.25} show={(v) => `${v}× normal use`} onChange={(cover) => put({ cover })} />
         </div>
       </section>
       {rows.length > 0 && <section className="band">
         <ul className="legend"><li><i className="key area t-red" />Too late to deliver</li><li><i className="key area t-blue" />Likely run-out (P10 to P90)</li><li><i className="key line t-blue" />Best guess</li></ul>
         <div className="wall">
           <div className="wallhead" aria-hidden="true"><span /><div>{[0, 7, 14, 21].map((d) => <span key={d} style={{ left: x(d) }}>{d ? shortDate(base + d * DAY_S) : 'Now'}</span>)}</div><span /></div>
-          {shown.map(({ id, c, v, order, known, due, now }) => {
-            const f = v.f
+          {shown.map(({ id, c, v, sized, order, known, due, now }) => {
+            const f = sized ? v.f : null
             const tone: Tone = order || !known ? 'none' : now ? 'bad' : due < 2 ? 'warn' : 'good'
             return (
               <div className="wallrow" key={id}>
-                <div><a href="#/monitor" onClick={() => set(live ? { device: id } : { selected: id, source: 'sim' })}>{c.name}</a><span className="muted">{c.area}, {kg(v.remainingKg)} of {c.capacityKg}{v.staleDays > STALE_DAYS && `, quiet for ${days(v.staleDays)}`}</span></div>
+                <div><a href="#/monitor" onClick={() => set(live ? { device: id } : { selected: id, source: 'sim' })}>{c.name}</a><span className="muted">{live && c.name === c.area ? '' : `${c.area}, `}{sized ? `${kg(v.remainingKg)} of ${c.capacityKg}` : 'size not set'}{v.staleDays > STALE_DAYS && `, quiet for ${days(v.staleDays)}`}</span></div>
                 <div className="lane" role="img" aria-label={f ? `Runs out in ${days(f.p50)}, between ${days(f.p10)} and ${days(f.p90)}. ${pct(chanceEmptyWithin(f, lead))} chance before a delivery could arrive.` : 'No forecast'}>
                   <i className="late" style={{ width: x(lead) }} />
                   {f && f.p10 > HORIZON && <span className="beyond">After {shortDate(base + HORIZON * DAY_S)}</span>}
                   {f && f.p10 <= HORIZON && <><i className="span" style={{ left: x(f.p10), width: `calc(${x(f.p90)} - ${x(f.p10)})` }} />{f.p50 <= HORIZON && <i className="best" style={{ left: x(f.p50) }} />}</>}
                 </div>
                 <div className="act">
-                  <Status tone={tone}>{order ? `Arrives ${dateTime(order.arrivesAt)}` : v.absent ? 'No cylinder' : v.remainingKg <= 0.2 ? 'Empty, order now' : now ? 'Order now' : f ? `Order by ${shortDate(base + due * DAY_S)}` : 'Learning'}</Status>
-                  <span className="row">{!live && <button disabled={!!order} onClick={() => placeOrder(id)}>{order ? (order.automatic ? 'Auto-ordered' : 'Ordered') : 'Order'}</button>}<button className="quiet" aria-pressed={sms === id} onClick={() => setSms(sms === id ? '' : id)}>See SMS</button></span>
+                  <Status tone={tone}>{order ? `Arrives ${dateTime(order.arrivesAt)}` : !sized ? 'Set its size on Monitor' : v.absent ? 'No cylinder' : v.remainingKg <= 0.2 ? 'Empty, order now' : now ? 'Order now' : f ? `Order by ${shortDate(base + due * DAY_S)}` : 'Learning'}</Status>
+                  <span className="row">{!live && <button disabled={!!order} onClick={() => placeOrder(id)}>{order ? (order.automatic ? 'Auto-ordered' : 'Ordered') : 'Order'}</button>}<button className="quiet" disabled={!sized} aria-pressed={sms === id} onClick={() => setSms(sms === id ? '' : id)}>See SMS</button></span>
                 </div>
                 {sms === id && message && <div className="smsrow"><blockquote className="sms">{message}</blockquote><p className="muted">What {c.name} would read. {message.length} characters, {Math.ceil(message.length / 160)} SMS. Preview only, nothing is sent.</p></div>}
               </div>

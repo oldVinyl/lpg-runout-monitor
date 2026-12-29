@@ -132,7 +132,7 @@ export default function Evaluation() {
           <Slider id="e-thr" label="Fixed alert at" value={o.thresholdPct} min={5} max={60} step={5} show={(v) => `${v}%`} onChange={(thresholdPct) => put({ thresholdPct })} />
           <Slider id="e-lead" label="Delivery takes" value={o.policy.leadHours} min={6} max={120} step={6} show={(v) => `${v} hours`} onChange={(leadHours) => put({ policy: { ...o.policy, leadHours } })} />
           <Slider id="e-risk" label="Accepted risk" value={o.policy.alpha} min={0.02} max={0.4} step={0.01} show={pct} onChange={(alpha) => put({ policy: { ...o.policy, alpha } })} />
-          <Slider id="e-cover" label="Gas left must cover" value={o.policy.cover} min={1} max={3} step={0.25} show={(v) => `${v} times normal use`} onChange={(cover) => put({ policy: { ...o.policy, cover } })} />
+          <Slider id="e-cover" label="Gas left must cover" value={o.policy.cover} min={1} max={3} step={0.25} show={(v) => `${v}× normal use`} onChange={(cover) => put({ policy: { ...o.policy, cover } })} />
           <Slider id="e-early" label="Too early means over" value={o.earlyDays} min={1} max={10} step={1} show={(v) => `${v} days`} onChange={(earlyDays) => put({ earlyDays })} />
         </div>
         <Choice label="Forecast method" value={o.method} options={[['v2', 'Current method'], ['v1', 'Original method']]} onChange={(method) => put({ method })} />

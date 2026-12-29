@@ -37,7 +37,7 @@ function LiveBar() {
   const s = useStore((x) => x)
   return (
     <div className="bar">
-      {devices.size > 0 && <><label htmlFor="dev" className="sr">Device</label><select id="dev" value={s.device} onChange={(e) => set({ device: e.target.value })}>{[...devices.keys()].map((d) => <option key={d}>{d}</option>)}</select></>}
+      {devices.size > 0 && <><label htmlFor="dev" className="sr">Device</label><select id="dev" value={s.device} onChange={(e) => set({ device: e.target.value })}>{[...devices.keys()].map((d) => <option key={d} value={d}>{specFor(d).label === d ? d : `${specFor(d).label} (${d})`}</option>)}</select></>}
       <Status tone={s.connection === 'connected' ? 'good' : s.connection === 'connecting' ? 'warn' : 'bad'}>{{ connected: 'Connected to the broker', connecting: 'Connecting', lost: 'Broker lost, retrying', off: 'Not connected' }[s.connection]}</Status>
       {devices.get(s.device)?.last?.sim && <Status tone="warn">This device is simulated</Status>}
     </div>
@@ -148,7 +148,8 @@ function Body({ v, range, setRange, ext }: { v: CylinderView; range: number; set
   const scale = v.a.net[v.index] + v.customer.tareKg // NaN while disturbed, which passes both checks below
   const spare = scale - v.customer.tareKg - v.customer.capacityKg
   const { absent } = v
-  const misfit = s.source === 'sim' ? '' : spare > 0.3 ? `The scale reads ${kg(scale)}, more than this cylinder can weigh. Check the sizes under “This cylinder”.` : absent ? `The scale reads ${kg(scale)}, less than the empty cylinder. Is it on the scale?` : ''
+  const unsized = s.source !== 'sim' && !s.specs[ext]
+  const misfit = s.source === 'sim' ? '' : unsized ? 'Enter this cylinder’s size and empty weight below. Until then, the gas figure is a guess.' : spare > 0.3 ? `The scale reads ${kg(scale)}, more than this cylinder can weigh. Check the sizes under “This cylinder”.` : absent ? `The scale reads ${kg(scale)}, less than the empty cylinder. Is it on the scale?` : ''
   const events = [...v.changes].reverse().slice(0, 40)
   const daily = v.daily.slice(-(range || 60))
   const max = Math.max(...daily.map((d) => d.kg), 0.1)
@@ -164,7 +165,7 @@ function Body({ v, range, setRange, ext }: { v: CylinderView; range: number; set
           {v.staleDays > STALE_DAYS && <p><Status tone="warn">No reading for {days(v.staleDays)}. This assumes normal cooking since then.</Status></p>}
           {misfit && <p><Status tone="warn">{misfit}</Status></p>}
           {f?.lowConfidence && <p><Status tone="warn">Low confidence: {f.historyDays} of 3 days learned</Status></p>}
-          {!absent && <div className={`verdict ${say.tone}`}><Status tone={say.tone}>{say.title}</Status><p>{say.detail}</p></div>}
+          {!absent && !unsized && <div className={`verdict ${say.tone}`}><Status tone={say.tone}>{say.title}</Status><p>{say.detail}</p></div>}
           <dl className="facts">
             <div><dt>Gas left</dt><dd>{kg(v.remainingKg, 2)}, {pct(v.fraction)}</dd></div>
             <div><dt>Usual day</dt><dd>{f ? kg(f.ratePerDay, 2) : 'Unknown'}</dd></div>

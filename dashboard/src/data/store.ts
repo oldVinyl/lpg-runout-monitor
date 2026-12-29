@@ -327,7 +327,7 @@ setInterval(() => {
 }, 30000)
 
 const DEFAULT_SPEC: CylinderSpec = { label: 'My cylinder', capacityKg: 6, tareKg: 8 }
-export const specFor = (id: string) => state.specs[id] ?? DEFAULT_SPEC
+export const specFor = (id: string) => state.specs[id] ?? (id === 'replay' ? DEFAULT_SPEC : { ...DEFAULT_SPEC, label: id })
 const asCustomer = (id: string, s: CylinderSpec): Customer => ({ id: `ext-${id}`, name: s.label, area: '', profile: 'household', capacityKg: s.capacityKg, tareKg: s.tareKg, seed: 1 })
 
 const liveTracks = new Map<string, { received: number; track: Track }>()
