@@ -6,6 +6,9 @@ export const JUMP_KG = 0.5 // no burner uses this much between readings, so it i
 const PERSIST = 3 // readings a new level must hold before it is believed...
 const PERSIST_S = 30 // ...and for how long, so a lean isn't a swap when readings come every 5 s
 
+const GAP_S = 900 // silence longer than this may hide cooking...
+const GAP_KG_PER_H = 1 // ...at up to this rate, about four burners
+
 export type ChangeKind = 'refill' | 'removed' | 'drop' | 'disturbance'
 
 export interface Change {
@@ -29,17 +32,23 @@ export function analyse(track: Track, tareKg: number, capacityKg: number): Analy
   const changes: Change[] = []
   let recent: number[] = [] // last accepted levels
   let pending: { i: number; level: number }[] = []
+  let lastGood = -1
 
   const accept = (i: number, level: number) => {
     recent.push(level)
     if (recent.length > 5) recent.shift()
     net[i] = level
+    lastGood = i
   }
 
   for (let i = 0; i < n; i++) {
     const level = track.gross[i] - tareKg
     const current = recent.length ? median(recent) : level
-    if (Math.abs(level - current) <= JUMP_KG) {
+    // After a power cut, a lower level is gas that was cooked with while nobody was measuring.
+    const gap = lastGood >= 0 && lastGood === i - 1 ? track.t[i] - track.t[lastGood] : 0
+    if (gap > GAP_S && current - level > JUMP_KG && current - level <= JUMP_KG + (gap / 3600) * GAP_KG_PER_H && level > -JUMP_KG) recent = []
+    const cooked = !recent.length
+    if (cooked || Math.abs(level - current) <= JUMP_KG) {
       if (pending.length) changes.push({ at: track.t[pending[0].i], kind: 'disturbance', kg: pending[0].level - current })
       pending = []
       accept(i, level)

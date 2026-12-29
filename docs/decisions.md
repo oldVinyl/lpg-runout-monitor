@@ -84,7 +84,7 @@ The browser dashboard reads the same topics over MQTT WebSockets (port 9001), an
 
 ## Forecast
 
-1. Daily consumption series: the fall between the median level at the start and end of each UTC day, split at swaps. `event` readings are ignored.
+1. Daily consumption series: the fall between the median level at the start and end of each UTC day, split at swaps. `event` readings are ignored. After a gap in readings, a fall of up to 1 kg an hour counts as cooking.
    Changed 29 Dec: this used to be the sum of every drop, but sensor noise falls as often as it rises, so 15 g of noise invented kilograms of use per day.
 2. Expected daily rate: a running average that forgets slowly (weight `max(0.1, 1/n)`).
 3. Surprises: each day's use minus what was expected the day before, centred on zero, plus three "typical kitchen" surprises (-50%, 0, +50% of the rate).

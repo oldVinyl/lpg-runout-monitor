@@ -53,6 +53,16 @@ describe('estimate', () => {
     expect(Math.abs(refills[0].at - at)).toBeLessThanOrEqual(900)
     expect(Math.max(...dailyUse(swapped, START + 20 * DAY_S).map((d) => d.kg))).toBeLessThan(2.5)
   })
+  it('counts gas cooked during a power cut as use, not as a sudden drop', () => {
+    const from = START + 5 * DAY_S + 6 * 3600
+    const keep = run.t.map((t) => t < from || t > from + 15 * 3600)
+    const cut = <T,>(x: T[]) => x.filter((_, i) => keep[i])
+    const whole = dailyUse(a, START + 7 * DAY_S)[5].kg
+    const heavy = run.gross.map((g, i) => (run.t[i] > from ? g - 1.5 : g)) // a big cooking day on top
+    const b = analyse({ t: cut(run.t), gross: cut(heavy), temp: cut(run.temp) }, home.tareKg, home.capacityKg)
+    expect(b.changes.filter((c) => c.kind !== 'disturbance')).toHaveLength(0)
+    expect(dailyUse(b, START + 7 * DAY_S)[5].kg).toBeCloseTo(whole + 1.5, 1)
+  })
   it('clamps to zero and to capacity', () => {
     const flat = (gross: number) => analyse({ t: [0, 300, 600], gross: [gross, gross, gross], temp: [null, null, null] }, 14, 12.5).remaining[2]
     expect(flat(13)).toBe(0)
