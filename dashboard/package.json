@@ -8,7 +8,7 @@
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
     "test": "vitest run",
-    "fake-rig": "node scripts/fake-rig.mjs",
+    "fake-rig": "tsx scripts/fake-rig.ts",
     "evaluate": "tsx scripts/evaluate.ts"
   },
   "dependencies": {
