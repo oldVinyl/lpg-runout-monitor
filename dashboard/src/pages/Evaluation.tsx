@@ -25,7 +25,7 @@ export function Tradeoff({ r, height }: { r: EvalResult; height?: number }) {
   const right = Math.max(...line(r.sweep.fixed).map((p) => p[0]), 0.1)
   return (
     <Chart height={height ?? 340} x={[-0.02, right * 1.1]} y={[0, Math.min(1, top * 1.1)]} fmtX={(v) => pct(Math.max(0, v))} fmtY={pct} xLabel="Delivered too early (ran out first, on the left axis)"
-      series={[{ name: 'Fixed threshold', points: line(r.sweep.fixed), tone: 'grey', dots: true, labels: r.sweep.fixed.map((p) => `${p.setting}%`) }, { name: 'Forecast, by how much heavy cooking it allows for', points: line(r.sweep.smart), tone: 'blue', dots: true }]}
+      series={[{ name: 'Fixed threshold', points: line(r.sweep.fixed), tone: 'grey', dots: true, labels: r.sweep.fixed.map((p) => `${p.setting}%`) }, { name: 'Forecast, by how much heavy cooking it allows for', points: line(r.sweep.smart), tone: 'blue', dots: true, labels: r.sweep.smart.map((p) => (p.setting === r.options.policy.cover ? 'In use' : '')) }]}
       summary="Trade-off between running out and ordering too early, for the fixed threshold and the forecast" />
   )
 }
@@ -76,7 +76,7 @@ export default function Evaluation() {
   const beaten = r.scenarios.filter((s) => s.fixed.ranOut < s.smart.ranOut)
   const maxMae = Math.max(...r.byHorizon.map((b) => b.maeHours || 0))
   return (
-    <div className={evalProgress !== null ? 'stale' : ''}>
+    <div className={evalProgress !== null && evalProgress < 50 ? 'stale' : ''}>
       <section className="band field">
         <h1 className="page">Evaluation</h1>
         <p className="lead">{all.smart.ranOut < all.fixed.ranOut ? `The forecast let ${all.smart.ranOut} of ${all.smart.runs} cylinders run out. A fixed ${r.options.thresholdPct}% alert let ${all.fixed.ranOut}.` : `With these settings the forecast doesn’t beat the fixed alert: ${all.smart.ranOut} cylinders ran out against ${all.fixed.ranOut}.`} Every number on this page is simulated unless it says otherwise.</p>

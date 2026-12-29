@@ -9,6 +9,6 @@ self.onmessage = (e: MessageEvent<EvalOptions>) => {
     if (p !== sent) self.postMessage({ progress: (sent = p) })
   }
   const result = evaluate(o, report(0))
-  const previous = evaluate({ ...o, method: other }, report(50))
-  self.postMessage({ result, previous })
+  self.postMessage({ result }) // show the scores now, and the comparison when it's ready
+  self.postMessage({ previous: evaluate({ ...o, method: other }, report(50)) })
 }

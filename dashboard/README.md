@@ -25,7 +25,7 @@ Open <http://localhost:5173>. It starts on the simulation, so no hardware is nee
 | Depot | Twelve invented customers, ranked by who can wait least. Ordering, shared trips, SMS preview |
 | Bench | Calibration and noise tests, with CSV export. Also shows what survives an outage |
 | Evaluation | Scores the forecast against a fixed threshold, live in the browser. Exports Markdown and JSON |
-| Present | Eleven slides with working demos. `N` for notes, `F` for full screen, or open the notes in a second window |
+| Present | Twelve slides with working demos. `N` for notes, `F` for full screen, or open the notes in a second window |
 
 Press `?` for all shortcuts.
 

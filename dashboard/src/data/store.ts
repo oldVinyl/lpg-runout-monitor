@@ -362,7 +362,10 @@ export function runEvaluation(options: EvalOptions) {
   w.onmessage = (e: MessageEvent<{ progress?: number; result?: EvalResult; previous?: EvalResult }>) => {
     if (e.data.progress !== undefined) set({ evalProgress: e.data.progress })
     if (e.data.result) {
-      set({ evaluation: e.data.result, previous: e.data.previous ?? null, evalProgress: null })
+      set({ evaluation: e.data.result, previous: null })
+    }
+    if (e.data.previous) {
+      set({ previous: e.data.previous, evalProgress: null })
       w.terminate()
     }
   }

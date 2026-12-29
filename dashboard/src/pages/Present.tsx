@@ -7,10 +7,14 @@ import { PROJECT } from '../project'
 import { Table } from '../ui/Chart'
 import { CylinderRecord, RemainingChart, Status, verdict } from '../ui/bits'
 import { date, days, grams, kg, pct } from '../ui/format'
+import { Futures } from '../ui/Futures'
 import { Architecture, RigDrawing } from '../ui/Rig'
 import { Scope } from '../ui/Scope'
 import { Reliability, Tradeoff } from './Evaluation'
 import { GuessGame, HeroRecord, SameTwenty, StatusTable } from './Story'
+
+/** Chart height that leaves room for the title and the bar on any projector. */
+const room = () => Math.min(560, Math.max(260, innerHeight - 420))
 
 interface Slide { title: string; field?: boolean; sim?: boolean; notes: string; body: () => ReactNode }
 
@@ -24,10 +28,16 @@ const LiveCylinder = () => {
   const say = verdict(v, s.policy)
   return (
     <div className="split wideleft">
-      <RemainingChart v={v} policy={s.policy} from={s.now - 14 * DAY_S} height={380} />
+      <RemainingChart v={v} policy={s.policy} from={s.now - 14 * DAY_S} height={room()} />
       <div><CylinderRecord v={v} policy={s.policy} />{v.f && <p className="lead">{days(v.f.p50)} left, likely between {date(s.now + v.f.p10 * DAY_S)} and {date(s.now + v.f.p90 * DAY_S)}.</p>}<Status tone={say.tone}>{say.title}</Status></div>
     </div>
   )
+}
+/** What a fixed alert costs once it's set high enough to be as safe as the forecast. */
+const SameSafety = ({ r }: { r: EvalResult }) => {
+  const { smart } = r.overall
+  const match = r.sweep.fixed.find((p) => p.ranOut <= smart.ranOut)
+  return match ? <p>To run out that rarely, a fixed alert has to go off at {match.setting}%. Then {match.early} deliveries come over {r.options.earlyDays} days early, against {smart.early}.</p> : null
 }
 const CalibrationSlide = () => {
   const pts = useStore((s) => s.calibration)
@@ -43,9 +53,10 @@ export const SLIDES: Slide[] = [
   { title: 'From weight to a decision', notes: 'Walk left to right. The dashboard talks straight to the broker today. The Spring Boot backend is planned, so say so plainly if asked.', body: () => <Architecture /> },
   { title: 'The scale has to be right first', notes: 'Show the physical rig. Explain the platform: one load cell between two boards, nothing touching the gas system.', body: () => <CalibrationSlide /> },
   { title: 'Kitchens are noisy', sim: true, notes: 'Press Lean on it, then Knock it. Grey is what the sensor sees, blue is what we believe. The jump is flagged because no burner uses half a kilo in three seconds. This trace is simulated and runs the same filter design as the device.', body: () => <Scope /> },
+  { title: 'It acts out a thousand futures', sim: true, notes: 'Press Play one a few times: each line is one pretend future, built from a usual day plus the surprise from a random real past day. Then press Play 1,000. The middle is the best guess, and the spread is the range. That is the whole algorithm.', body: () => <Futures v={simView('sim-02')} height={room()} /> },
   { title: 'Gas left, and when it ends', sim: true, notes: 'This is a simulated household. The solid line is measured, the fan is the forecast. Point out the order-before line.', body: () => <LiveCylinder /> },
-  { title: 'It says how sure it is, and I checked', sim: true, notes: 'The first version was overconfident: its range held the truth about half the time instead of 80%. The evaluation caught that, and the method was fixed. This is your best answer to "how did you test it?"', body: () => <NeedsEval>{(r) => <div className="split wideleft"><Reliability r={r} height={380} /><div><p className="hero-num">{pct(r.overall.coverage)}</p><p className="lead">of true run-outs inside the forecast range. The target is 80%.</p><p>{Math.round(r.overall.maeHours)} hours average miss overall, {Math.round(r.byHorizon[0].maeHours)} in the last two days. Simulated kitchens.</p></div></div>}</NeedsEval> },
-  { title: 'Fewer empty cylinders, fewer wasted trips', sim: true, notes: 'Bottom left is best. A fixed alert can avoid run-outs, but only by delivering far too early. Mention that all of this is simulated.', body: () => <NeedsEval>{(r) => <div className="split wideleft"><Tradeoff r={r} height={400} /><div><p className="hero-num">{r.overall.smart.ranOut}<small> vs {r.overall.fixed.ranOut}</small></p><p className="lead">of {r.overall.smart.runs} simulated cylinders ran out: forecast against a fixed {r.options.thresholdPct}% alert.</p></div></div>}</NeedsEval> },
+  { title: 'It says how sure it is, and I checked', sim: true, notes: 'The first version was overconfident: its range held the truth about half the time instead of 80%. The evaluation caught that, and the method was fixed. This is your best answer to "how did you test it?"', body: () => <NeedsEval>{(r) => <div className="split wideleft"><Reliability r={r} height={room()} /><div><p className="hero-num">{pct(r.overall.coverage)}</p><p className="lead">of true run-outs inside the forecast range. The target is 80%.</p><p>{Math.round(r.overall.maeHours)} hours average miss overall, {Math.round(r.byHorizon[0].maeHours)} in the last two days. Simulated kitchens.</p></div></div>}</NeedsEval> },
+  { title: 'Rarely empty, rarely early', sim: true, notes: 'Bottom left is best. A fixed alert can avoid run-outs too, but only by delivering far too early, because it has to suit the hungriest kitchen. Mention that all of this is simulated, and that no rule reaches zero.', body: () => <NeedsEval>{(r) => <div className="split wideleft"><Tradeoff r={r} height={room()} /><div><p className="hero-num">{r.overall.smart.ranOut}<small> vs {r.overall.fixed.ranOut}</small></p><p className="lead">of {r.overall.smart.runs} simulated cylinders ran out: forecast against a fixed {r.options.thresholdPct}% alert.</p><SameSafety r={r} /></div></div>}</NeedsEval> },
   { title: 'Where it stands, and what’s next', notes: 'Be direct about what runs in simulation and what runs on the hardware. Next: the backend, a real pilot, then SMS.', body: () => <StatusTable /> },
   { title: 'Thank you. Questions?', field: true, notes: 'Likely questions. Why not just use a higher threshold? See the trade-off slide. What about power cuts? The Bench page shows it. Is it safe? It only weighs the cylinder from outside.', body: () => <div className="split"><p className="lead">{PROJECT.repo.replace('https://', '')}</p><HeroRecord /></div> },
 ]
