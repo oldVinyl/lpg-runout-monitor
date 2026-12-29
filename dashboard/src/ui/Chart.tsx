@@ -28,7 +28,7 @@ export interface Series {
   faint?: boolean // one of many, drawn thin and see-through
 }
 export interface Band { name: string; points: [number, number, number][]; tone: 'blue' | 'red' } // x, low, high
-export interface Mark { x: number; label: string }
+export interface Mark { x: number; label: string; side?: 'start' | 'end' }
 export interface Ref { y: number; label: string }
 
 interface Props {
@@ -137,7 +137,7 @@ export function Chart(p: Props) {
         ))}
         {p.marks?.map((k) => {
           const x = sx(k.x)
-          return <g key={k.label + k.x}><line className="mark" x1={x} x2={x} y1={m.t - 6} y2={h - m.b} /><text className="ref-label" x={x} y={m.t - 11} textAnchor={x > w - 70 ? 'end' : x < 90 ? 'start' : 'middle'}>{k.label}</text></g>
+          return <g key={k.label + k.x}><line className="mark" x1={x} x2={x} y1={m.t - 6} y2={h - m.b} /><text className="ref-label" x={x} y={m.t - 11} textAnchor={k.side ?? (x > w - 70 ? 'end' : x < 90 ? 'start' : 'middle')}>{k.label}</text></g>
         })}
         {inView.filter((s) => s.dots).map((s) => s.points.map(([x, y], i) => (
           <g key={s.name + i}><circle className={`dot f-${s.tone}`} cx={sx(x)} cy={sy(y)} r="5" />{s.labels?.[i] && <text className="dot-label" x={sx(x) + 9} y={sy(y) - 7}>{s.labels[i]}</text>}</g>

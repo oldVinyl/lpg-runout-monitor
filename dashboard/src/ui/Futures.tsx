@@ -30,7 +30,7 @@ export function Futures({ v, height }: { v: CylinderView; height?: number }) {
     <div className="futures">
       <Chart height={height ?? 270} x={x} y={[0, Math.max(1, fixed.gas)]} legend={false}
         series={paths.map((p, i) => ({ name: `Future ${ends.length - paths.length + i + 1}`, points: p.map(([d, g]) => [at(d), g] as [number, number]), tone: i === paths.length - 1 ? 'ink' : 'blue', faint: i < paths.length - 1, hideFromTip: true }))}
-        marks={many ? [{ x: at(early), label: '1 in 10' }, { x: at(middle), label: 'Half' }, { x: at(late), label: '9 in 10' }] : []}
+        marks={many ? [{ x: at(early), label: '1 in 10', side: 'end' }, { x: at(middle), label: 'Half' }, { x: at(late), label: '9 in 10', side: 'start' }] : []}
         xTicks={timeTicks(x, 7)} fmtX={shortDate} fmtY={(y) => `${+y.toFixed(1)}`} xLabel="Gas left in kg, if that future came true" empty="Press Play one to act out the first future."
         summary={`${ends.length} simulated futures of the gas running down${many ? `. Half are empty within ${days(middle)}` : ''}`} />
       <div className="row"><button className="primary" onClick={() => play(1)}>Play one</button><button onClick={() => play(25)}>Play 25</button><button onClick={() => play(1000)}>Play 1,000</button>{ends.length > 0 && <button className="quiet" onClick={() => { setEnds([]); setPaths([]) }}>Clear</button>}</div>
