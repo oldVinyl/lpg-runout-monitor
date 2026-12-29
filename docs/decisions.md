@@ -64,10 +64,12 @@ RAM ring buffer of 500 messages; a message is dropped from the buffer only after
 Telemetry payload:
 
 ```json
-{"deviceId":"rig-01","ts":1767225600,"seq":123,"raw":845123,"grossKg":21.432,"filteredKg":21.418,"stable":true,"tempC":28.4,"sim":false}
+{"deviceId":"rig-01","ts":1767225600,"seq":123,"raw":845123,"grossKg":21.432,"filteredKg":21.418,"stable":true,"event":false,"tempC":28.4,"sim":false}
 ```
 
 The backend uses `ts` from the payload, never the time the message arrives (the simulator backfills historical timestamps).
+
+The browser dashboard reads the same topics over MQTT WebSockets (port 9001), and sends `tare` and `cal:<kg>` itself.
 
 ## Backend data model
 

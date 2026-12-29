@@ -10,7 +10,8 @@ docker compose down       # stop (data in ./data is kept)
 
 | Service | Port | Credentials |
 |---|---|---|
-| Mosquitto | 1883 | anonymous (dev only) |
+| Mosquitto, for the ESP32 | 1883 | anonymous (dev only) |
+| Mosquitto WebSockets, for the dashboard | 9001, this computer only | anonymous (dev only) |
 | PostgreSQL | 5432 | db `lpg`, user `lpg`, password `lpg_dev_password` (dev only) |
 
 ## Checks
