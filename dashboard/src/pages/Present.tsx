@@ -14,7 +14,7 @@ import { Reliability, Tradeoff } from './Evaluation'
 import { GuessGame, HeroRecord, SameTwenty, StatusTable } from './Story'
 
 /** Chart height that leaves room for the title and the bar on any projector. */
-const room = () => Math.min(560, Math.max(260, innerHeight - 420))
+const room = () => Math.min(560, Math.max(260, innerHeight - 485))
 
 interface Slide { title: string; field?: boolean; sim?: boolean; notes: string; body: () => ReactNode }
 

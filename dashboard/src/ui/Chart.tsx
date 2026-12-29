@@ -1,13 +1,15 @@
 /** One SVG chart: lines, bands and reference lines, with a crosshair, keyboard readout and table view. */
-import { useEffect, useId, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react'
+import { useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react'
 
 export function useWidth<T extends HTMLElement>() {
   const ref = useRef<T>(null)
   const [width, setWidth] = useState(640)
-  useEffect(() => {
+  useLayoutEffect(() => {
     const el = ref.current
     if (!el) return
-    const ro = new ResizeObserver(([e]) => setWidth(Math.max(240, Math.round(e.contentRect.width))))
+    const fit = () => setWidth(Math.max(240, Math.round(el.clientWidth)))
+    fit() // before the first paint, so a phone never sees the desktop width
+    const ro = new ResizeObserver(fit)
     ro.observe(el)
     return () => ro.disconnect()
   }, [])
@@ -82,7 +84,7 @@ export function Chart(p: Props) {
   const [hover, setHover] = useState<number | null>(null)
   const clip = useId()
   const h = p.height ?? 260
-  const m = { l: 46, r: 14, t: p.marks?.length ? 26 : 12, b: p.xLabel ? 44 : 28 }
+  const m = { l: 46, r: 14, t: p.marks?.length ? 26 : 12, b: 28 }
   const sx = (x: number) => m.l + ((x - p.x[0]) / (p.x[1] - p.x[0] || 1)) * (w - m.l - m.r)
   const sy = (y: number) => h - m.b - ((y - p.y[0]) / (p.y[1] - p.y[0] || 1)) * (h - m.t - m.b)
   const path = (pts: [number, number][]) => pts.map(([x, y], i) => `${i ? 'L' : 'M'}${sx(x).toFixed(1)} ${sy(y).toFixed(1)}`).join('')
@@ -124,7 +126,6 @@ export function Chart(p: Props) {
           <g key={y}><line className="grid" x1={m.l} x2={w - m.r} y1={sy(y)} y2={sy(y)} /><text className="tick" x={m.l - 8} y={sy(y) + 4} textAnchor="end">{p.fmtY(y)}</text></g>
         ))}
         {xt.map((x) => <text key={x} className="tick" x={sx(x)} y={h - m.b + 18} textAnchor="middle">{p.fmtX(x)}</text>)}
-        {p.xLabel && <text className="tick" x={(m.l + w - m.r) / 2} y={h - 6} textAnchor="middle">{p.xLabel}</text>}
         <g clipPath={`url(#${clip})`}>
           {p.bands?.map((b) => (
             <path key={b.name} className={`area f-${b.tone}`} d={`${path(b.points.map(([x, , hi]) => [x, hi]))}${path([...b.points].reverse().map(([x, lo]) => [x, lo])).replace('M', 'L')}Z`} />
@@ -151,6 +152,7 @@ export function Chart(p: Props) {
           {readout.map(({ s, pt }) => <b key={s.name}><i className={`key line t-${s.tone}`} />{p.fmtY(pt[1])} <em>{s.name}</em></b>)}
         </div>
       )}
+      {p.xLabel && <p className="axis">{p.xLabel}</p>}
       {!p.series.some((s) => s.points.length) && <p className="empty">{p.empty ?? 'No readings in this range.'}</p>}
     </div>
   )
